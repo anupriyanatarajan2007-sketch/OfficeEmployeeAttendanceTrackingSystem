@@ -47,4 +47,16 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
             @Param("endDate") LocalDate endDate);
 
     long countByStatus(LeaveStatus status);
+
+    @Query("SELECT l FROM LeaveRequest l WHERE l.employee.user.role = com.example.demo.model.Role.ROLE_HR " +
+           "AND (:status IS NULL OR l.status = :status) ORDER BY l.appliedAt DESC")
+    Page<LeaveRequest> findHrLeaves(@Param("status") LeaveStatus status, Pageable pageable);
+
+    @Query("SELECT l FROM LeaveRequest l WHERE (l.employee.user IS NULL OR l.employee.user.role = com.example.demo.model.Role.ROLE_EMPLOYEE) " +
+           "AND (:excludeEmployeeId IS NULL OR l.employee.id <> :excludeEmployeeId) " +
+           "AND (:status IS NULL OR l.status = :status) ORDER BY l.appliedAt DESC")
+    Page<LeaveRequest> findEmployeeLeavesForHr(
+            @Param("excludeEmployeeId") Long excludeEmployeeId,
+            @Param("status") LeaveStatus status,
+            Pageable pageable);
 }

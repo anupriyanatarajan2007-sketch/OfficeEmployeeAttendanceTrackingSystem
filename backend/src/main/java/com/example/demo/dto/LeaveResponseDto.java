@@ -22,6 +22,8 @@ public class LeaveResponseDto {
     private String approvedBy;
     private LocalDateTime approvedAt;
     private String rejectionReason;
+    private String applicantRole;
+    private String username;
 
     public LeaveResponseDto() {}
 
@@ -33,6 +35,16 @@ public class LeaveResponseDto {
             dto.setEmployeeCode(l.getEmployee().getEmpCode());
             dto.setEmployeeName(l.getEmployee().getName());
             dto.setDepartment(l.getEmployee().getDepartment());
+            if (l.getEmployee().getUser() != null) {
+                dto.setUsername(l.getEmployee().getUser().getUsername());
+                if (l.getEmployee().getUser().getRole() != null) {
+                    dto.setApplicantRole(l.getEmployee().getUser().getRole().name().replace("ROLE_", ""));
+                } else {
+                    dto.setApplicantRole("EMPLOYEE");
+                }
+            } else {
+                dto.setApplicantRole("EMPLOYEE");
+            }
         }
         dto.setLeaveType(l.getLeaveType());
         dto.setStartDate(l.getStartDate());
@@ -87,4 +99,10 @@ public class LeaveResponseDto {
 
     public String getRejectionReason() { return rejectionReason; }
     public void setRejectionReason(String rejectionReason) { this.rejectionReason = rejectionReason; }
+
+    public String getApplicantRole() { return applicantRole; }
+    public void setApplicantRole(String applicantRole) { this.applicantRole = applicantRole; }
+
+    public String getUsername() { return username; }
+    public void setUsername(String username) { this.username = username; }
 }

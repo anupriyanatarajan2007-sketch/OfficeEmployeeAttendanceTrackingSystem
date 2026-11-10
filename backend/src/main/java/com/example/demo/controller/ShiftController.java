@@ -4,6 +4,7 @@ package com.example.demo.controller;
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,6 +32,7 @@ public class ShiftController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR', 'EMPLOYEE') or hasAnyAuthority('ROLE_ADMIN', 'ROLE_HR', 'ROLE_EMPLOYEE', 'ADMIN', 'HR', 'EMPLOYEE')")
     public ResponseEntity<ApiResponse<List<Shift>>> getAll(
             @RequestParam(defaultValue = "false") boolean activeOnly) {
 
@@ -42,6 +44,7 @@ public class ShiftController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR', 'EMPLOYEE') or hasAnyAuthority('ROLE_ADMIN', 'ROLE_HR', 'ROLE_EMPLOYEE', 'ADMIN', 'HR', 'EMPLOYEE')")
     public ResponseEntity<ApiResponse<Shift>> getById(
             @PathVariable Long id) {
 
@@ -51,6 +54,7 @@ public class ShiftController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR') or hasAnyAuthority('ROLE_ADMIN', 'ROLE_HR', 'ADMIN', 'HR')")
     public ResponseEntity<ApiResponse<Shift>> create(
             @Valid @RequestBody Shift shift) {
 
@@ -65,6 +69,7 @@ public class ShiftController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR') or hasAnyAuthority('ROLE_ADMIN', 'ROLE_HR', 'ADMIN', 'HR')")
     public ResponseEntity<ApiResponse<Shift>> update(
             @PathVariable Long id,
             @Valid @RequestBody Shift shift) {
@@ -80,6 +85,7 @@ public class ShiftController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR') or hasAnyAuthority('ROLE_ADMIN', 'ROLE_HR', 'ADMIN', 'HR')")
     public ResponseEntity<ApiResponse<Void>> delete(
             @PathVariable Long id) {
 

@@ -29,6 +29,12 @@ class FaceVerificationTest {
     @Mock
     private EmployeeRepository employeeRepository;
 
+    @Mock
+    private com.example.demo.repository.UserRepository userRepository;
+
+    @Mock
+    private EmployeeService employeeService;
+
     @InjectMocks
     private FaceVerificationServiceImpl faceVerificationService;
 

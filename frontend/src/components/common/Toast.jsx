@@ -10,14 +10,14 @@ export const Toast = () => {
     success: <CheckCircle className="w-5 h-5 text-emerald-400" />,
     error: <AlertCircle className="w-5 h-5 text-rose-400" />,
     warning: <AlertTriangle className="w-5 h-5 text-amber-400" />,
-    info: <Info className="w-5 h-5 text-sky-400" />,
+    info: <Info className="w-5 h-5 text-indigo-400" />,
   };
 
   const borders = {
     success: 'border-emerald-500/30 bg-slate-900/95',
     error: 'border-rose-500/30 bg-slate-900/95',
     warning: 'border-amber-500/30 bg-slate-900/95',
-    info: 'border-sky-500/30 bg-slate-900/95',
+    info: 'border-indigo-500/30 bg-slate-900/95',
   };
 
   return (

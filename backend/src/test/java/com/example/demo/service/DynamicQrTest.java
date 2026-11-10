@@ -89,11 +89,15 @@ class DynamicQrTest {
         when(officeLocationRepository.findFirstByActiveTrueOrderByIdAsc()).thenReturn(Optional.of(officeLocation));
 
         ActiveQrDto qrDto = dynamicQrService.getActiveQr();
+        // First preview verify succeeds without consuming
         QrVerificationResponse firstResponse = dynamicQrService.verifyQr(qrDto.getQrToken());
         assertTrue(firstResponse.isVerified());
 
-        // Replay same token
-        assertThrows(InvalidQrException.class, () -> dynamicQrService.verifyQr(qrDto.getQrToken()),
+        // Consumed during attendance
+        dynamicQrService.validateAndConsumeQrOrThrow(qrDto.getQrToken());
+
+        // Replay same token now throws exception
+        assertThrows(InvalidQrException.class, () -> dynamicQrService.validateAndConsumeQrOrThrow(qrDto.getQrToken()),
                 "Replaying the same nonce should throw InvalidQrException");
     }
 

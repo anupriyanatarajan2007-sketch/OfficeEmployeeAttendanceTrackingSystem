@@ -12,7 +12,9 @@ public interface LeaveService {
     LeaveResponseDto applyLeave(String username, LeaveApplicationRequest request);
     Page<LeaveResponseDto> getMyLeaves(String username, Pageable pageable);
     Page<LeaveResponseDto> getPendingLeaves(Pageable pageable);
+    Page<LeaveResponseDto> getPendingLeaves(String reviewerUsername, Pageable pageable);
     Page<LeaveResponseDto> getAllLeaves(Pageable pageable);
+    Page<LeaveResponseDto> getAllLeaves(String reviewerUsername, Pageable pageable);
     LeaveResponseDto approveLeave(Long leaveId, String approvedBy);
     LeaveResponseDto rejectLeave(Long leaveId, String approvedBy, String rejectionReason);
     void cancelLeave(Long leaveId, String username);

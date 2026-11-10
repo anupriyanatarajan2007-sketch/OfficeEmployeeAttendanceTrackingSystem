@@ -57,15 +57,29 @@ public class HolidayServiceImpl implements HolidayService {
 
     @Override
     public List<Holiday> getAll() {
-        return repo.findByActiveTrueOrderByHolidayDateAsc();
+        return repo.findAllByOrderByHolidayDateAsc();
+    }
+
+    @Override
+    @Transactional
+    public Holiday activate(Long id) {
+        Holiday existing = getById(id);
+        existing.setActive(true);
+        return repo.save(existing);
+    }
+
+    @Override
+    @Transactional
+    public Holiday deactivate(Long id) {
+        Holiday existing = getById(id);
+        existing.setActive(false);
+        return repo.save(existing);
     }
 
     @Override
     @Transactional
     public void delete(Long id) {
-        Holiday existing = getById(id);
-        existing.setActive(false);
-        repo.save(existing);
+        deactivate(id);
     }
 
     @Override

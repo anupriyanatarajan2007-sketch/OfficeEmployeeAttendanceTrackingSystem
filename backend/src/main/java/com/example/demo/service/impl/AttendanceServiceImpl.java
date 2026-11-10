@@ -39,6 +39,7 @@ import com.example.demo.repository.LeaveRequestRepository;
 import com.example.demo.service.AttendanceService;
 import com.example.demo.service.AttendanceVerificationService;
 import com.example.demo.service.AuditLogService;
+import com.example.demo.service.EmployeeService;
 import com.example.demo.service.NotificationService;
 import com.example.demo.service.ShiftCalculationService;
 import com.example.demo.service.ShiftCalculationService.ShiftComputationResult;
@@ -47,6 +48,7 @@ import com.example.demo.service.ShiftCalculationService.ShiftComputationResult;
 public class AttendanceServiceImpl implements AttendanceService {
 
     private final EmployeeRepository employeeRepository;
+    private final EmployeeService employeeService;
     private final AttendanceRecordRepository attendanceRecordRepository;
     private final AttendanceLogRepository attendanceLogRepository;
     private final DailyAttendanceSummaryRepository dailySummaryRepository;
@@ -59,6 +61,7 @@ public class AttendanceServiceImpl implements AttendanceService {
     private final AuditLogService auditLogService;
 
     public AttendanceServiceImpl(EmployeeRepository employeeRepository,
+                                 EmployeeService employeeService,
                                  AttendanceRecordRepository attendanceRecordRepository,
                                  AttendanceLogRepository attendanceLogRepository,
                                  DailyAttendanceSummaryRepository dailySummaryRepository,
@@ -70,6 +73,7 @@ public class AttendanceServiceImpl implements AttendanceService {
                                  NotificationService notificationService,
                                  AuditLogService auditLogService) {
         this.employeeRepository = employeeRepository;
+        this.employeeService = employeeService;
         this.attendanceRecordRepository = attendanceRecordRepository;
         this.attendanceLogRepository = attendanceLogRepository;
         this.dailySummaryRepository = dailySummaryRepository;
@@ -83,9 +87,7 @@ public class AttendanceServiceImpl implements AttendanceService {
     }
 
     private Employee getEmployeeByPrincipal(String username) {
-        return employeeRepository.findByUserUsername(username)
-                .or(() -> employeeRepository.findOptionalByEmpCode(username))
-                .orElseThrow(() -> new ResourceNotFoundException("Employee profile not found for user: " + username));
+        return employeeService.getByUsername(username);
     }
 
     @Override
@@ -111,7 +113,8 @@ public class AttendanceServiceImpl implements AttendanceService {
         Shift shift = employee.getAssignedShift();
         int lateMinutes = shiftCalculationService.calculateLateMinutes(shift, nowTime);
 
-        AttendanceRecord record = new AttendanceRecord();
+        AttendanceRecord record = attendanceRecordRepository.findByEmployeeCodeAndDate(employee.getEmpCode(), today)
+                .orElseGet(AttendanceRecord::new);
         record.setEmployee(employee);
         record.setEmployeeCode(employee.getEmpCode());
         record.setDate(today);
@@ -271,6 +274,7 @@ public class AttendanceServiceImpl implements AttendanceService {
         long late = attendanceRecordRepository.countLateArrivalsByDate(today);
         long absent = attendanceRecordRepository.countByDateAndStatus(today, AttendanceStatus.ABSENT.name());
         long onLeave = leaveRequestRepository.countByStatus(LeaveStatus.APPROVED);
+        long currentlyWorking = attendanceRecordRepository.countCurrentlyWorkingByDate(today);
         long suspicious = anomalyRepository.countByResolvedFalse();
 
         double attendancePct = active > 0 ? (double) (present + late) / active * 100.0 : 0.0;
@@ -282,8 +286,23 @@ public class AttendanceServiceImpl implements AttendanceService {
         stats.setAbsentToday(absent);
         stats.setLateToday(late);
         stats.setOnLeaveToday(onLeave);
+        stats.setCurrentlyWorking(currentlyWorking);
         stats.setAttendancePercentage(attendancePct);
         stats.setSuspiciousAttemptsCount(suspicious);
+
+        // Recent Check-In & Check-Out Feeds for Real-Time Activity Monitoring
+        List<AttendanceResponseDto> recentIn = attendanceRecordRepository
+                .findTop10ByDateAndCheckInTimeIsNotNullOrderByCheckInTimeDesc(today)
+                .stream()
+                .map(AttendanceResponseDto::fromEntity)
+                .toList();
+        List<AttendanceResponseDto> recentOut = attendanceRecordRepository
+                .findTop10ByDateAndCheckOutTimeIsNotNullOrderByCheckOutTimeDesc(today)
+                .stream()
+                .map(AttendanceResponseDto::fromEntity)
+                .toList();
+        stats.setRecentCheckIns(recentIn);
+        stats.setRecentCheckOuts(recentOut);
 
         // Department-wise attendance breakdown
         List<Map<String, Object>> deptStats = new ArrayList<>();

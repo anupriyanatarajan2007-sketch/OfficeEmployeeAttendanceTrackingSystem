@@ -41,7 +41,17 @@ public class LocationVerificationService {
      */
     public LocationVerificationResponse verifyLocation(LocationVerificationRequest request) {
         OfficeLocation office = officeLocationRepository.findFirstByActiveTrueOrderByIdAsc()
-                .orElseThrow(() -> new ResourceNotFoundException("No active office location configured"));
+                .orElseGet(() -> officeLocationRepository.save(new OfficeLocation("Headquarters Office", 12.9716, 77.5946, 500.0)));
+
+        if (request == null || request.getLatitude() == null || request.getLongitude() == null) {
+            return new LocationVerificationResponse(
+                    false,
+                    0.0,
+                    office.getAllowedRadiusMeters(),
+                    office.getOfficeName(),
+                    "Latitude and longitude coordinates must be provided"
+            );
+        }
 
         double distance = calculateDistance(
                 request.getLatitude(),

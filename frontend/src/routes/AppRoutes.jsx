@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './ProtectedRoute';
@@ -21,14 +22,29 @@ import AnomalyList from '../pages/anomalies/AnomalyList';
 import ReportsPage from '../pages/reports/ReportsPage';
 import NotificationPage from '../pages/notifications/NotificationPage';
 import AuditLogsPage from '../pages/audit/AuditLogsPage';
+import AdminManagement from '../pages/admin/AdminManagement';
+import HrManagement from '../pages/admin/HrManagement';
+import ProfilePage from '../pages/profile/ProfilePage';
+import ProfileChangeRequestsPage from '../pages/profile/ProfileChangeRequestsPage';
 
 export const AppRoutes = () => {
   return (
     <Routes>
-      {/* Public Route */}
-      <Route path="/login" element={<Login />} />
 
-      {/* Authenticated Routes - Common */}
+      {/* =========================
+          PUBLIC ROUTES
+      ========================== */}
+
+      <Route
+        path="/login"
+        element={<Login />}
+      />
+
+
+      {/* =========================
+          COMMON AUTHENTICATED ROUTES
+      ========================== */}
+
       <Route
         path="/dashboard"
         element={
@@ -37,6 +53,7 @@ export const AppRoutes = () => {
           </ProtectedRoute>
         }
       />
+
       <Route
         path="/attendance/check-in"
         element={
@@ -45,6 +62,7 @@ export const AppRoutes = () => {
           </ProtectedRoute>
         }
       />
+
       <Route
         path="/attendance/check-out"
         element={
@@ -53,6 +71,7 @@ export const AppRoutes = () => {
           </ProtectedRoute>
         }
       />
+
       <Route
         path="/attendance/my"
         element={
@@ -61,6 +80,7 @@ export const AppRoutes = () => {
           </ProtectedRoute>
         }
       />
+
       <Route
         path="/leaves/my"
         element={
@@ -69,6 +89,7 @@ export const AppRoutes = () => {
           </ProtectedRoute>
         }
       />
+
       <Route
         path="/notifications"
         element={
@@ -78,7 +99,29 @@ export const AppRoutes = () => {
         }
       />
 
-      {/* HR & Admin Management Routes */}
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <ProfilePage />
+          </ProtectedRoute>
+        }
+      />
+
+
+      {/* =========================
+          HR + ADMIN ROUTES
+      ========================== */}
+
+      <Route
+        path="/profile-requests"
+        element={
+          <ProtectedRoute allowedRoles={['ADMIN', 'HR']}>
+            <ProfileChangeRequestsPage />
+          </ProtectedRoute>
+        }
+      />
+
       <Route
         path="/attendance/manage"
         element={
@@ -87,14 +130,7 @@ export const AppRoutes = () => {
           </ProtectedRoute>
         }
       />
-      <Route
-        path="/qr/live"
-        element={
-          <ProtectedRoute allowedRoles={['ADMIN', 'HR']}>
-            <LiveQrDisplay />
-          </ProtectedRoute>
-        }
-      />
+
       <Route
         path="/employees"
         element={
@@ -103,6 +139,7 @@ export const AppRoutes = () => {
           </ProtectedRoute>
         }
       />
+
       <Route
         path="/leaves/requests"
         element={
@@ -111,6 +148,7 @@ export const AppRoutes = () => {
           </ProtectedRoute>
         }
       />
+
       <Route
         path="/departments"
         element={
@@ -119,6 +157,7 @@ export const AppRoutes = () => {
           </ProtectedRoute>
         }
       />
+
       <Route
         path="/shifts"
         element={
@@ -127,6 +166,7 @@ export const AppRoutes = () => {
           </ProtectedRoute>
         }
       />
+
       <Route
         path="/office-location"
         element={
@@ -135,6 +175,7 @@ export const AppRoutes = () => {
           </ProtectedRoute>
         }
       />
+
       <Route
         path="/holidays"
         element={
@@ -143,6 +184,7 @@ export const AppRoutes = () => {
           </ProtectedRoute>
         }
       />
+
       <Route
         path="/anomalies"
         element={
@@ -151,6 +193,7 @@ export const AppRoutes = () => {
           </ProtectedRoute>
         }
       />
+
       <Route
         path="/reports"
         element={
@@ -160,7 +203,46 @@ export const AppRoutes = () => {
         }
       />
 
-      {/* Admin Only Route */}
+      {/* =========================
+          ADMIN ONLY ROUTES
+      ========================== */}
+
+      <Route
+        path="/admin/attendance/qr-display"
+        element={
+          <ProtectedRoute allowedRoles={['ADMIN']}>
+            <LiveQrDisplay />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/qr/live"
+        element={
+          <ProtectedRoute allowedRoles={['ADMIN']}>
+            <LiveQrDisplay />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/admin-management"
+        element={
+          <ProtectedRoute allowedRoles={['ADMIN']}>
+            <AdminManagement />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/hr-management"
+        element={
+          <ProtectedRoute allowedRoles={['ADMIN']}>
+            <HrManagement />
+          </ProtectedRoute>
+        }
+      />
+
       <Route
         path="/audit-logs"
         element={
@@ -170,8 +252,21 @@ export const AppRoutes = () => {
         }
       />
 
-      {/* Default Fallback */}
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+
+      {/* =========================
+          DEFAULT FALLBACK
+      ========================== */}
+
+      <Route
+        path="*"
+        element={
+          <Navigate
+            to="/dashboard"
+            replace
+          />
+        }
+      />
+
     </Routes>
   );
 };

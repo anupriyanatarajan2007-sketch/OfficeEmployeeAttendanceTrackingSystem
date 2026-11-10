@@ -1,15 +1,38 @@
 import React, { useState, useEffect } from 'react';
-import { Calendar, Search, Filter, RefreshCw, Eye, ShieldCheck, MapPin, Scan, QrCode } from 'lucide-react';
+import {
+  Calendar,
+  Search,
+  Filter,
+  RefreshCw,
+  Eye,
+  ShieldCheck,
+  MapPin,
+  Scan,
+  QrCode,
+  Clock,
+  Building2,
+  CheckCircle2,
+} from 'lucide-react';
 import attendanceApi from '../../api/attendanceApi';
+import departmentApi from '../../api/departmentApi';
+import shiftApi from '../../api/shiftApi';
 import Badge from '../../components/common/Badge';
 import Modal from '../../components/common/Modal';
 
 export const AttendanceManagement = () => {
   const [records, setRecords] = useState([]);
+  const [departments, setDepartments] = useState([]);
+  const [shifts, setShifts] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  // Filters
   const [date, setDate] = useState('');
   const [employeeCode, setEmployeeCode] = useState('');
+  const [selectedDept, setSelectedDept] = useState('');
+  const [selectedShift, setSelectedShift] = useState('');
   const [status, setStatus] = useState('');
+
+  // Pagination
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [selectedRecord, setSelectedRecord] = useState(null);
@@ -26,7 +49,17 @@ export const AttendanceManagement = () => {
       };
       const res = await attendanceApi.getAllAttendance(params);
       if (res && res.data) {
-        setRecords(res.data.content || []);
+        let list = res.data.content || [];
+
+        // Apply clientside department & shift filters if selected
+        if (selectedDept) {
+          list = list.filter((r) => r.department && r.department.toLowerCase() === selectedDept.toLowerCase());
+        }
+        if (selectedShift) {
+          list = list.filter((r) => r.shiftName && r.shiftName.toLowerCase() === selectedShift.toLowerCase());
+        }
+
+        setRecords(list);
         setTotalPages(res.data.totalPages || 1);
         setPage(pageNum);
       }
@@ -37,61 +70,171 @@ export const AttendanceManagement = () => {
     }
   };
 
+  // Load department & shift metadata once on mount
+  useEffect(() => {
+    let isMounted = true;
+    const loadMetadata = async () => {
+      try {
+        const [dRes, sRes] = await Promise.allSettled([
+          departmentApi.getAll(true),
+          shiftApi.getAll(true),
+        ]);
+        if (isMounted) {
+          if (dRes.status === 'fulfilled' && dRes.value?.data) setDepartments(dRes.value.data);
+          if (sRes.status === 'fulfilled' && sRes.value?.data) setShifts(sRes.value.data);
+        }
+      } catch (err) {
+        console.error('Failed to load departments or shifts:', err);
+      }
+    };
+    loadMetadata();
+    return () => { isMounted = false; };
+  }, []);
+
+  // Fetch attendance records when filters or query change
   useEffect(() => {
     fetchRecords(0);
-  }, [date, status]);
+  }, [date, status, selectedDept, selectedShift]);
 
   const handleSearch = (e) => {
     e.preventDefault();
     fetchRecords(0);
   };
 
+  const handleResetFilters = () => {
+    setDate('');
+    setEmployeeCode('');
+    setSelectedDept('');
+    setSelectedShift('');
+    setStatus('');
+    fetchRecords(0);
+  };
+
   return (
     <div className="space-y-6">
+      {/* Page Title */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-white tracking-tight">
-            Attendance Records & Audits
+          <h1 className="text-2xl font-extrabold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+            Attendance Records & Workforce Audits
           </h1>
-          <p className="text-xs text-slate-400">
-            Monitor company-wide employee check-ins, multi-factor verification proofs, and work hour logs
+          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+            Monitor company-wide employee attendance, verify check-in/out hours, shifts, late arrival status, and biometric proofs.
           </p>
         </div>
       </div>
 
-      {/* Filter Bar */}
-      <div className="glass-panel rounded-2xl p-4 border border-slate-800">
-        <form onSubmit={handleSearch} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+      {/* Filter Bar (Date, Employee, Department, Shift, Status) */}
+      <div
+        className="glass-panel rounded-2xl p-4 border shadow-sm"
+        style={{
+          backgroundColor: 'var(--bg-glass)',
+          borderColor: 'var(--border-color)',
+        }}
+      >
+        <form onSubmit={handleSearch} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
+          {/* 1. Date */}
           <div>
-            <label className="block text-[11px] font-semibold text-slate-400 mb-1">Date</label>
+            <label className="block font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>
+              Date
+            </label>
             <input
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-sky-500"
+              className="w-full px-3 py-2 rounded-xl focus:outline-none"
+              style={{
+                backgroundColor: 'var(--input-bg)',
+                color: 'var(--input-text)',
+                borderColor: 'var(--input-border)',
+              }}
             />
           </div>
 
+          {/* 2. Employee Search */}
           <div>
-            <label className="block text-[11px] font-semibold text-slate-400 mb-1">Employee Code / Name</label>
+            <label className="block font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>
+              Employee Code / Name
+            </label>
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
+              <Search className="w-3.5 h-3.5 absolute left-3 top-2.5" style={{ color: 'var(--text-muted)' }} />
               <input
                 type="text"
                 value={employeeCode}
                 onChange={(e) => setEmployeeCode(e.target.value)}
                 placeholder="EMP001..."
-                className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                className="w-full pl-8 pr-3 py-2 rounded-xl focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--input-bg)',
+                  color: 'var(--input-text)',
+                  borderColor: 'var(--input-border)',
+                }}
               />
             </div>
           </div>
 
+          {/* 3. Department Filter */}
           <div>
-            <label className="block text-[11px] font-semibold text-slate-400 mb-1">Status Filter</label>
+            <label className="block font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>
+              Department
+            </label>
+            <select
+              value={selectedDept}
+              onChange={(e) => setSelectedDept(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl focus:outline-none"
+              style={{
+                backgroundColor: 'var(--input-bg)',
+                color: 'var(--input-text)',
+                borderColor: 'var(--input-border)',
+              }}
+            >
+              <option value="">All Departments</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.departmentName}>
+                  {d.departmentName}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* 4. Shift Filter */}
+          <div>
+            <label className="block font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>
+              Shift Policy
+            </label>
+            <select
+              value={selectedShift}
+              onChange={(e) => setSelectedShift(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl focus:outline-none"
+              style={{
+                backgroundColor: 'var(--input-bg)',
+                color: 'var(--input-text)',
+                borderColor: 'var(--input-border)',
+              }}
+            >
+              <option value="">All Shifts</option>
+              {shifts.map((s) => (
+                <option key={s.id} value={s.shiftName}>
+                  {s.shiftName}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* 5. Status Filter */}
+          <div>
+            <label className="block font-semibold mb-1" style={{ color: 'var(--text-secondary)' }}>
+              Attendance Status
+            </label>
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-sky-500"
+              className="w-full px-3 py-2 rounded-xl focus:outline-none"
+              style={{
+                backgroundColor: 'var(--input-bg)',
+                color: 'var(--input-text)',
+                borderColor: 'var(--input-border)',
+              }}
             >
               <option value="">All Statuses</option>
               <option value="PRESENT">Present</option>
@@ -102,22 +245,26 @@ export const AttendanceManagement = () => {
             </select>
           </div>
 
+          {/* 6. Filter & Reset Buttons */}
           <div className="flex items-end gap-2">
             <button
               type="submit"
-              className="w-full py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-md shadow-sky-600/20 transition"
+              className="flex-1 py-2 rounded-xl text-white text-xs font-bold transition shadow-sm"
+              style={{
+                background: 'var(--accent-gradient)',
+              }}
             >
-              Apply Filter
+              Filter
             </button>
             <button
               type="button"
-              onClick={() => {
-                setDate('');
-                setEmployeeCode('');
-                setStatus('');
-                fetchRecords(0);
+              onClick={handleResetFilters}
+              className="p-2 rounded-xl border transition hover:bg-[var(--accent-light)]"
+              style={{
+                backgroundColor: 'var(--bg-glass-card)',
+                color: 'var(--text-secondary)',
+                borderColor: 'var(--border-subtle)',
               }}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
               title="Reset Filters"
             >
               <RefreshCw className="w-4 h-4" />
@@ -126,84 +273,216 @@ export const AttendanceManagement = () => {
         </form>
       </div>
 
-      {/* Records Table */}
-      <div className="glass-panel rounded-3xl border border-slate-800 overflow-hidden">
+      {/* Attendance Records Table */}
+      <div
+        className="glass-panel rounded-3xl border overflow-hidden shadow-sm"
+        style={{
+          backgroundColor: 'var(--bg-glass)',
+          borderColor: 'var(--border-color)',
+        }}
+      >
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-800 bg-slate-900/40 text-slate-400">
-                <th className="p-4 font-semibold">Date</th>
-                <th className="p-4 font-semibold">Employee</th>
-                <th className="p-4 font-semibold">Department</th>
-                <th className="p-4 font-semibold">Check-In</th>
-                <th className="p-4 font-semibold">Check-Out</th>
-                <th className="p-4 font-semibold">Working Hours</th>
-                <th className="p-4 font-semibold">Status</th>
-                <th className="p-4 font-semibold">Actions</th>
+              <tr
+                className="border-b font-semibold"
+                style={{
+                  borderColor: 'var(--border-color)',
+                  backgroundColor: 'var(--table-header-bg)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <th className="p-3.5">Date</th>
+                <th className="p-3.5">Employee</th>
+                <th className="p-3.5">Department</th>
+                <th className="p-3.5">Shift</th>
+                <th className="p-3.5">Check-In</th>
+                <th className="p-3.5">Check-Out</th>
+                <th className="p-3.5">Working Hours</th>
+                <th className="p-3.5">Late Status</th>
+                <th className="p-3.5">Verification</th>
+                <th className="p-3.5">Status</th>
+                <th className="p-3.5 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
               {loading ? (
                 <tr>
-                  <td colSpan="8" className="p-8 text-center text-slate-400">
-                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-sky-400" />
+                  <td colSpan="11" className="p-8 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-indigo-600" />
                     Loading attendance entries...
                   </td>
                 </tr>
               ) : records.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="p-8 text-center text-slate-500">
+                  <td colSpan="11" className="p-8 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
                     No attendance records found matching current criteria
                   </td>
                 </tr>
               ) : (
-                records.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-800/20 transition">
-                    <td className="p-4 font-mono text-slate-300">{r.date}</td>
-                    <td className="p-4 font-medium text-white">
-                      <div>{r.employeeName}</div>
-                      <div className="text-[11px] text-slate-400 font-mono">{r.employeeCode}</div>
-                    </td>
-                    <td className="p-4 text-slate-300">{r.department || '-'}</td>
-                    <td className="p-4 font-mono text-slate-200">{r.checkInTime || '-'}</td>
-                    <td className="p-4 font-mono text-slate-200">{r.checkOutTime || '-'}</td>
-                    <td className="p-4 font-mono text-slate-200">
-                      {r.workingMinutes > 0 ? `${Math.floor(r.workingMinutes / 60)}h ${r.workingMinutes % 60}m` : '-'}
-                    </td>
-                    <td className="p-4">
-                      <Badge status={r.status} />
-                    </td>
-                    <td className="p-4">
-                      <button
-                        onClick={() => setSelectedRecord(r)}
-                        className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-400 transition"
-                        title="View Verification Details"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                records.map((r) => {
+                  const hours = r.workingMinutes > 0 ? Math.floor(r.workingMinutes / 60) : 0;
+                  const minutes = r.workingMinutes > 0 ? r.workingMinutes % 60 : 0;
+                  const isLate = r.lateMinutes && r.lateMinutes > 0;
+
+                  return (
+                    <tr key={r.id} className="transition hover:bg-[var(--table-row-hover)]">
+                      {/* Date */}
+                      <td className="p-3.5 font-mono" style={{ color: 'var(--text-secondary)' }}>
+                        {r.date}
+                      </td>
+
+                      {/* Employee */}
+                      <td className="p-3.5">
+                        <div className="font-bold" style={{ color: 'var(--text-primary)' }}>
+                          {r.employeeName || 'Staff Member'}
+                        </div>
+                        <div className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                          {r.employeeCode}
+                        </div>
+                      </td>
+
+                      {/* Department */}
+                      <td className="p-3.5" style={{ color: 'var(--text-secondary)' }}>
+                        <span className="px-2 py-0.5 rounded-md text-[11px] border" style={{ backgroundColor: 'var(--bg-glass-card)', borderColor: 'var(--border-subtle)' }}>
+                          {r.department || 'General'}
+                        </span>
+                      </td>
+
+                      {/* Shift */}
+                      <td className="p-3.5 font-medium" style={{ color: 'var(--text-secondary)' }}>
+                        <div className="flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-indigo-600" />
+                          <span>{r.shiftName || 'Day Shift'}</span>
+                        </div>
+                      </td>
+
+                      {/* Check-In */}
+                      <td className="p-3.5 font-mono font-medium" style={{ color: 'var(--text-primary)' }}>
+                        {r.checkInTime || '-'}
+                      </td>
+
+                      {/* Check-Out */}
+                      <td className="p-3.5 font-mono font-medium" style={{ color: 'var(--text-primary)' }}>
+                        {r.checkOutTime || '-'}
+                      </td>
+
+                      {/* Working Hours */}
+                      <td className="p-3.5 font-mono font-medium" style={{ color: 'var(--text-primary)' }}>
+                        {r.workingMinutes > 0 ? `${hours}h ${minutes}m` : '-'}
+                      </td>
+
+                      {/* Late Status */}
+                      <td className="p-3.5">
+                        {isLate ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                            +{r.lateMinutes}m Late
+                          </span>
+                        ) : r.checkInTime ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                            On-Time
+                          </span>
+                        ) : (
+                          <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            -
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Verification Badges */}
+                      <td className="p-3.5">
+                        <div className="flex items-center gap-1.5" title="Location, Face Biometrics, Dynamic QR">
+                          <span
+                            className={`p-1 rounded-md text-[10px] border ${
+                              r.locationVerified
+                                ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
+                                : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
+                            }`}
+                            title={r.locationVerified ? 'Geofence location verified' : 'Location unverified'}
+                          >
+                            <MapPin className="w-3 h-3" />
+                          </span>
+                          <span
+                            className={`p-1 rounded-md text-[10px] border ${
+                              r.faceVerified
+                                ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
+                                : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
+                            }`}
+                            title={r.faceVerified ? 'Face biometric verified' : 'Face unverified'}
+                          >
+                            <Scan className="w-3 h-3" />
+                          </span>
+                          <span
+                            className={`p-1 rounded-md text-[10px] border ${
+                              r.qrVerified
+                                ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
+                                : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
+                            }`}
+                            title={r.qrVerified ? 'Office dynamic QR verified' : 'QR unverified'}
+                          >
+                            <QrCode className="w-3 h-3" />
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Status */}
+                      <td className="p-3.5">
+                        <Badge status={r.status} />
+                      </td>
+
+                      {/* Actions */}
+                      <td className="p-3.5 text-right">
+                        <button
+                          onClick={() => setSelectedRecord(r)}
+                          className="p-1.5 rounded-lg border transition hover:bg-[var(--accent-light)]"
+                          style={{
+                            backgroundColor: 'var(--bg-glass-card)',
+                            color: 'var(--accent-color)',
+                            borderColor: 'var(--border-subtle)',
+                          }}
+                          title="View Attendance Audit Proofs"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
 
+        {/* Pagination */}
         {totalPages > 1 && (
-          <div className="p-4 border-t border-slate-800 flex justify-between items-center text-xs text-slate-400">
+          <div
+            className="p-4 border-t flex justify-between items-center text-xs"
+            style={{
+              borderColor: 'var(--border-color)',
+              color: 'var(--text-secondary)',
+            }}
+          >
             <span>Page {page + 1} of {totalPages}</span>
             <div className="flex gap-2">
               <button
                 disabled={page === 0}
                 onClick={() => fetchRecords(page - 1)}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white transition"
+                className="px-3 py-1.5 rounded-lg border font-semibold disabled:opacity-40 transition"
+                style={{
+                  backgroundColor: 'var(--bg-glass-card)',
+                  borderColor: 'var(--border-subtle)',
+                }}
               >
                 Previous
               </button>
               <button
                 disabled={page >= totalPages - 1}
                 onClick={() => fetchRecords(page + 1)}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white transition"
+                className="px-3 py-1.5 rounded-lg border font-semibold disabled:opacity-40 transition"
+                style={{
+                  backgroundColor: 'var(--bg-glass-card)',
+                  borderColor: 'var(--border-subtle)',
+                }}
               >
                 Next
               </button>
@@ -212,58 +491,167 @@ export const AttendanceManagement = () => {
         )}
       </div>
 
-      {/* Verification Proof Modal */}
-      {selectedRecord && (
-        <Modal
-          isOpen={!!selectedRecord}
-          onClose={() => setSelectedRecord(null)}
-          title={`Verification Proof - ${selectedRecord.employeeName}`}
-        >
+      {/* =========================================================================
+          VERIFICATION DETAILS MODAL
+          ========================================================================= */}
+      <Modal
+        isOpen={!!selectedRecord}
+        onClose={() => setSelectedRecord(null)}
+        title={`Verification Details - ${selectedRecord?.employeeName || ''} (${selectedRecord?.date || ''})`}
+      >
+        {selectedRecord && (
           <div className="space-y-4 text-xs">
-            <div className="glass-card p-4 rounded-xl space-y-2">
-              <div className="flex justify-between">
-                <span className="text-slate-400">Employee:</span>
-                <span className="text-white font-semibold">{selectedRecord.employeeName} ({selectedRecord.employeeCode})</span>
+            <div className="grid grid-cols-2 gap-3 p-3 rounded-xl border" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--border-subtle)' }}>
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider block" style={{ color: 'var(--text-muted)' }}>
+                  Employee
+                </span>
+                <span className="font-bold text-sm" style={{ color: 'var(--text-primary)' }}>
+                  {selectedRecord.employeeName}
+                </span>
+                <span className="text-[11px] font-mono block text-indigo-600">
+                  {selectedRecord.employeeCode}
+                </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Shift Name:</span>
-                <span className="text-white">{selectedRecord.shiftName || 'General Day Shift'}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Check-In:</span>
-                <span className="font-mono text-emerald-400 font-bold">{selectedRecord.checkInTime || '-'}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Check-Out:</span>
-                <span className="font-mono text-white">{selectedRecord.checkOutTime || '-'}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Status:</span>
-                <Badge status={selectedRecord.status} />
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider block" style={{ color: 'var(--text-muted)' }}>
+                  Department & Shift
+                </span>
+                <span className="font-semibold block" style={{ color: 'var(--text-primary)' }}>
+                  {selectedRecord.department || 'General'}
+                </span>
+                <span className="text-[11px] block" style={{ color: 'var(--text-secondary)' }}>
+                  {selectedRecord.shiftName || 'Day Shift'}
+                </span>
               </div>
             </div>
 
-            <h4 className="font-bold text-white pt-2">Multi-Factor Verification Checks</h4>
+            {/* Check-In & Check-Out Times */}
             <div className="grid grid-cols-3 gap-3">
-              <div className="glass-card p-3 rounded-xl text-center space-y-1">
-                <MapPin className="w-5 h-5 text-emerald-400 mx-auto" />
-                <span className="text-[10px] text-slate-400 block">Geofence</span>
-                <span className="text-xs font-bold text-emerald-400">Passed</span>
+              <div className="p-3 rounded-xl border" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--border-subtle)' }}>
+                <span className="text-[10px] font-medium block" style={{ color: 'var(--text-muted)' }}>
+                  Check-In
+                </span>
+                <span className="font-bold font-mono text-sm" style={{ color: 'var(--text-primary)' }}>
+                  {selectedRecord.checkInTime || 'None'}
+                </span>
               </div>
-              <div className="glass-card p-3 rounded-xl text-center space-y-1">
-                <Scan className="w-5 h-5 text-emerald-400 mx-auto" />
-                <span className="text-[10px] text-slate-400 block">Biometric</span>
-                <span className="text-xs font-bold text-emerald-400">Verified</span>
+              <div className="p-3 rounded-xl border" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--border-subtle)' }}>
+                <span className="text-[10px] font-medium block" style={{ color: 'var(--text-muted)' }}>
+                  Check-Out
+                </span>
+                <span className="font-bold font-mono text-sm" style={{ color: 'var(--text-primary)' }}>
+                  {selectedRecord.checkOutTime || 'Active'}
+                </span>
               </div>
-              <div className="glass-card p-3 rounded-xl text-center space-y-1">
-                <QrCode className="w-5 h-5 text-emerald-400 mx-auto" />
-                <span className="text-[10px] text-slate-400 block">Dynamic QR</span>
-                <span className="text-xs font-bold text-emerald-400">Authenticated</span>
+              <div className="p-3 rounded-xl border" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--border-subtle)' }}>
+                <span className="text-[10px] font-medium block" style={{ color: 'var(--text-muted)' }}>
+                  Working Duration
+                </span>
+                <span className="font-bold font-mono text-sm text-indigo-600">
+                  {selectedRecord.workingMinutes > 0
+                    ? `${Math.floor(selectedRecord.workingMinutes / 60)}h ${selectedRecord.workingMinutes % 60}m`
+                    : '-'}
+                </span>
               </div>
             </div>
+
+            {/* Verification Factors Proofs */}
+            <div className="space-y-2">
+              <span className="font-bold text-xs block" style={{ color: 'var(--text-primary)' }}>
+                Multi-Factor Verification Proofs
+              </span>
+
+              <div className="space-y-2">
+                {/* Geofence */}
+                <div className="p-3 rounded-xl border flex items-center justify-between" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--border-subtle)' }}>
+                  <div className="flex items-center gap-2.5">
+                    <MapPin className={`w-4 h-4 ${selectedRecord.locationVerified ? 'text-emerald-500' : 'text-slate-400'}`} />
+                    <div>
+                      <span className="font-bold block" style={{ color: 'var(--text-primary)' }}>
+                        Office GPS Geofence Perimeter
+                      </span>
+                      <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        Validated inside configured office radius
+                      </span>
+                    </div>
+                  </div>
+                  {selectedRecord.locationVerified ? (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                      PASSED
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-500 border border-rose-500/20">
+                      UNVERIFIED
+                    </span>
+                  )}
+                </div>
+
+                {/* Face Biometric */}
+                <div className="p-3 rounded-xl border flex items-center justify-between" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--border-subtle)' }}>
+                  <div className="flex items-center gap-2.5">
+                    <Scan className={`w-4 h-4 ${selectedRecord.faceVerified ? 'text-emerald-500' : 'text-slate-400'}`} />
+                    <div>
+                      <span className="font-bold block" style={{ color: 'var(--text-primary)' }}>
+                        Biometric Face Recognition
+                      </span>
+                      <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        Camera frame compared against enrolled facial profile
+                      </span>
+                    </div>
+                  </div>
+                  {selectedRecord.faceVerified ? (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                      MATCHED
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-500 border border-rose-500/20">
+                      UNVERIFIED
+                    </span>
+                  )}
+                </div>
+
+                {/* Dynamic QR */}
+                <div className="p-3 rounded-xl border flex items-center justify-between" style={{ backgroundColor: 'var(--input-bg)', borderColor: 'var(--border-subtle)' }}>
+                  <div className="flex items-center gap-2.5">
+                    <QrCode className={`w-4 h-4 ${selectedRecord.qrVerified ? 'text-emerald-500' : 'text-slate-400'}`} />
+                    <div>
+                      <span className="font-bold block" style={{ color: 'var(--text-primary)' }}>
+                        Office Kiosk Rotating QR Code
+                      </span>
+                      <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        Scanned cryptographic time-bound office token
+                      </span>
+                    </div>
+                  </div>
+                  {selectedRecord.qrVerified ? (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                      VALID
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-500 border border-rose-500/20">
+                      UNVERIFIED
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+              <button
+                type="button"
+                onClick={() => setSelectedRecord(null)}
+                className="px-4 py-2 rounded-xl text-white font-bold"
+                style={{
+                  background: 'var(--accent-gradient)',
+                }}
+              >
+                Close
+              </button>
+            </div>
           </div>
-        </Modal>
-      )}
+        )}
+      </Modal>
     </div>
   );
 };

@@ -55,6 +55,17 @@ public class EmployeeController {
         return ResponseEntity.ok(ApiResponse.ok(result));
     }
 
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<Employee>> getCurrentEmployeeProfile() {
+        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        String username = auth != null ? auth.getName() : null;
+        if (username == null) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.UNAUTHORIZED).build();
+        }
+        Employee employee = employeeService.getByUsername(username);
+        return ResponseEntity.ok(ApiResponse.ok(employee));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<Employee>> getEmployeeById(@PathVariable Long id) {
         Employee employee = employeeService.getEmployeeById(id);
@@ -87,7 +98,39 @@ public class EmployeeController {
 
     @PostMapping("/{id}/enroll-face")
     public ResponseEntity<ApiResponse<Void>> enrollFace(@PathVariable Long id, @Valid @RequestBody FaceEnrollmentRequest request) {
+        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        String username = auth != null ? auth.getName() : null;
+        if (username == null) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.UNAUTHORIZED).build();
+        }
+
+        // Security check: Admin can enroll any profile. HR and Employees can only enroll for themselves.
+        boolean isAdmin = auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ADMIN"));
+
+        if (!isAdmin) {
+            Employee currentEmployee = employeeService.getByUsername(username);
+            boolean isSelf = (currentEmployee != null && (currentEmployee.getId().equals(id)
+                    || (currentEmployee.getUser() != null && currentEmployee.getUser().getId().equals(id))));
+            if (!isSelf) {
+                return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN)
+                        .body(ApiResponse.error("Access denied: You can only register face biometrics for your own account"));
+            }
+        }
+
         faceVerificationService.enrollFace(id, request);
+        return ResponseEntity.ok(ApiResponse.ok("Face profile enrolled successfully", null));
+    }
+
+    @PostMapping("/me/enroll-face")
+    public ResponseEntity<ApiResponse<Void>> enrollMyFace(@Valid @RequestBody FaceEnrollmentRequest request) {
+        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        String username = auth != null ? auth.getName() : null;
+        if (username == null) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.UNAUTHORIZED).build();
+        }
+        Employee employee = employeeService.getByUsername(username);
+        faceVerificationService.enrollFace(employee.getId(), request);
         return ResponseEntity.ok(ApiResponse.ok("Face profile enrolled successfully", null));
     }
 

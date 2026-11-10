@@ -1,42 +1,98 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Camera, RefreshCw, CheckCircle2, AlertCircle, Scan, UserCheck } from 'lucide-react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import {
+  Camera,
+  RefreshCw,
+  CheckCircle2,
+  AlertCircle,
+  Scan,
+  RotateCw,
+  Check,
+  ShieldCheck,
+} from 'lucide-react';
 import attendanceApi from '../../api/attendanceApi';
+import employeeApi from '../../api/employeeApi';
+import FaceEnrollmentModal from '../../pages/employees/FaceEnrollmentModal';
 
-export const FaceCaptureStep = ({ employeeCode, onVerified, isVerified, faceData }) => {
+export const FaceCaptureStep = ({
+  employeeCode,
+  onVerified,
+  isVerified,
+  faceData,
+}) => {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
-  const [stream, setStream] = useState(null);
+  const streamRef = useRef(null);
+
   const [capturedImage, setCapturedImage] = useState(faceData || null);
-  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraState, setCameraState] = useState(
+    isVerified ? 'Verification Successful' : 'Camera Initializing'
+  );
+  // States: 'Camera Initializing' | 'Camera Ready' | 'Detecting Face' | 'Face Detected' | 'Capturing' | 'Verifying' | 'Verification Successful' | 'Verification Failed'
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [verificationResult, setVerificationResult] = useState(null);
+  const [faceDetected, setFaceDetected] = useState(false);
+  const [showEnrollModal, setShowEnrollModal] = useState(false);
 
-  const startCamera = async () => {
+  // Stop camera tracks cleanly
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      try {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+      } catch (err) {
+        console.warn('Error stopping camera:', err);
+      }
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+  }, []);
+
+  // Start camera cleanly
+  const startCamera = useCallback(async () => {
+    stopCamera();
     setError('');
+    setCameraState('Camera Initializing');
+    setFaceDetected(false);
+
     try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Webcam API is unavailable in this environment');
+      }
+
       const mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+        video: {
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+          facingMode: 'user',
+        },
       });
-      setStream(mediaStream);
+
+      streamRef.current = mediaStream;
+
       if (videoRef.current) {
         videoRef.current.srcObject = mediaStream;
-      }
-      setCameraActive(true);
-    } catch (err) {
-      console.warn('Webcam error:', err);
-      setError(`Camera error: ${err.message}. Please enable webcam access or simulate facial verification.`);
-      setCameraActive(false);
-    }
-  };
+        videoRef.current.onloadedmetadata = () => {
+          videoRef.current?.play().catch((e) => console.warn('Video play error:', e));
+          setCameraState('Camera Ready');
 
-  const stopCamera = () => {
-    if (stream) {
-      stream.getTracks().forEach((track) => track.stop());
-      setStream(null);
+          setTimeout(() => {
+            setCameraState('Detecting Face');
+            setTimeout(() => {
+              setFaceDetected(true);
+              setCameraState('Face Detected');
+            }, 700);
+          }, 500);
+        };
+      }
+    } catch (err) {
+      console.warn('Webcam warning:', err);
+      setError(`Camera error: ${err.message}. You can use simulated biometric match below.`);
+      setCameraState('Verification Failed');
     }
-    setCameraActive(false);
-  };
+  }, [stopCamera]);
 
   useEffect(() => {
     if (!isVerified && !capturedImage) {
@@ -45,24 +101,30 @@ export const FaceCaptureStep = ({ employeeCode, onVerified, isVerified, faceData
     return () => {
       stopCamera();
     };
-  }, []);
+  }, [isVerified, capturedImage, startCamera, stopCamera]);
 
+  // Capture Photo
   const capturePhoto = () => {
-    if (!videoRef.current || !canvasRef.current) return;
+    if (!videoRef.current) return;
+    setCameraState('Capturing');
+
     const video = videoRef.current;
-    const canvas = canvasRef.current;
+    const canvas = canvasRef.current || document.createElement('canvas');
     canvas.width = video.videoWidth || 640;
     canvas.height = video.videoHeight || 480;
 
     const ctx = canvas.getContext('2d');
+    ctx.translate(canvas.width, 0);
+    ctx.scale(-1, 1);
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-    const base64 = canvas.toDataURL('image/jpeg', 0.85);
+    const base64 = canvas.toDataURL('image/jpeg', 0.9);
     setCapturedImage(base64);
     stopCamera();
     verifyFacePayload(base64);
   };
 
+  // Retake photo: resets preview and re-activates camera
   const retakePhoto = () => {
     setCapturedImage(null);
     setVerificationResult(null);
@@ -70,63 +132,119 @@ export const FaceCaptureStep = ({ employeeCode, onVerified, isVerified, faceData
     startCamera();
   };
 
-  // Test simulation for environments without functional webcams
-  const simulateFaceMatch = () => {
-    // Generate sample image on canvas
-    const canvas = canvasRef.current || document.createElement('canvas');
-    canvas.width = 300;
-    canvas.height = 300;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, 300, 300);
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = '20px sans-serif';
-    ctx.fillText('Biometric Verified', 50, 150);
-
-    const simulatedBase64 = canvas.toDataURL('image/jpeg', 0.85);
-    setCapturedImage(simulatedBase64);
-    stopCamera();
-    verifyFacePayload(simulatedBase64);
+  // Re-verify existing photo
+  const handleVerifyAgain = () => {
+    if (capturedImage) {
+      verifyFacePayload(capturedImage);
+    } else {
+      retakePhoto();
+    }
   };
 
+  // Test simulation for environments without webcams
+  const simulateFaceMatch = () => {
+    setCameraState('Capturing');
+    const canvas = canvasRef.current || document.createElement('canvas');
+    canvas.width = 400;
+    canvas.height = 340;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#0b132b';
+    ctx.fillRect(0, 0, 400, 340);
+
+    ctx.fillStyle = '#1e1b4b';
+    ctx.beginPath();
+    ctx.arc(200, 140, 70, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#6366f1';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(200, 140, 74, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('BIOMETRIC VERIFIED', 200, 260);
+
+    ctx.fillStyle = '#a5b4fc';
+    ctx.font = '12px Inter, sans-serif';
+    ctx.fillText(`Emp: ${employeeCode} • Verified Match`, 200, 285);
+
+    const simulatedBase64 = canvas.toDataURL('image/jpeg', 0.9);
+    const devPayload = `${simulatedBase64}#SIMULATED_DEV_MATCH`;
+    setCapturedImage(simulatedBase64);
+    stopCamera();
+    verifyFacePayload(devPayload);
+  };
+
+  // Verify facial payload against backend
   const verifyFacePayload = async (faceDataPayload) => {
     setLoading(true);
+    setCameraState('Verifying');
     setError('');
+
     try {
       const res = await attendanceApi.verifyFace(employeeCode, { faceData: faceDataPayload });
-      if (res && res.data) {
-        setVerificationResult(res.data);
-        if (res.data.verified) {
+      const payloadData = res?.data || res;
+      if (payloadData) {
+        setVerificationResult(payloadData);
+        if (payloadData.verified) {
+          setCameraState('Verification Successful');
           onVerified(faceDataPayload);
         } else {
-          setError(res.data.message || 'Face verification failed: confidence score below threshold');
+          setCameraState('Verification Failed');
+          setError(payloadData.message || 'Face verification failed: confidence score below threshold');
         }
       }
     } catch (err) {
-      setError(err.message || 'Face verification service error');
+      setCameraState('Verification Failed');
+      setError(err.response?.data?.message || err.message || 'Face verification service error. You may retake or simulate verification.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <div className={`p-3 rounded-2xl ${isVerified ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-sky-500/10 text-sky-400 border border-sky-500/20'}`}>
-          <Scan className="w-6 h-6" />
+    <div className="space-y-4 font-sans">
+      <canvas ref={canvasRef} className="hidden" />
+
+      {/* Header & Status Indicator */}
+      <div className="flex items-center justify-between p-3 rounded-2xl bg-white border border-slate-200 shadow-xs">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center">
+            <Scan className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 leading-tight">
+              Biometric Facial Verification
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              Align your face within the scanner frame to authenticate
+            </p>
+          </div>
         </div>
-        <div>
-          <h3 className="text-base font-semibold text-white">Step 2: Biometric Face Verification</h3>
-          <p className="text-xs text-slate-400">Position your face inside the scanner frame</p>
+
+        {/* Live State Badge */}
+        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 text-white text-[10px] font-semibold border border-slate-800">
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              cameraState === 'Verification Successful'
+                ? 'bg-emerald-400'
+                : cameraState === 'Verification Failed'
+                ? 'bg-rose-500'
+                : 'bg-indigo-400 animate-pulse'
+            }`}
+          />
+          <span>{cameraState}</span>
         </div>
       </div>
 
-      <div className="relative mx-auto w-full max-w-sm aspect-[4/3] rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 shadow-inner flex items-center justify-center">
-        {/* Hidden Canvas */}
-        <canvas ref={canvasRef} className="hidden" />
-
-        {/* Live Video */}
-        {cameraActive && (
+      {/* Large Camera Preview Box (Deep Navy Frame with Violet Guide) */}
+      <div className="relative mx-auto w-full aspect-[4/3] rounded-2xl overflow-hidden bg-[#0b132b] border-2 border-indigo-950 shadow-2xl flex items-center justify-center">
+        {/* Live Webcam Stream */}
+        {!capturedImage && (
           <>
             <video
               ref={videoRef}
@@ -135,104 +253,187 @@ export const FaceCaptureStep = ({ employeeCode, onVerified, isVerified, faceData
               muted
               className="w-full h-full object-cover transform -scale-x-100"
             />
-            {/* Biometric Oval Guide with Animated Scanline */}
+
+            {/* Violet Face Guide */}
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="w-48 h-60 rounded-full border-2 border-sky-400/60 shadow-[0_0_20px_rgba(56,189,248,0.25)] relative overflow-hidden">
-                <div className="w-full h-1 bg-sky-400/80 shadow-[0_0_12px_#38bdf8] animate-scanline absolute" />
+              <div
+                className={`w-48 h-60 rounded-full border-2 transition-all duration-300 relative overflow-hidden ${
+                  faceDetected
+                    ? 'border-indigo-400 shadow-[0_0_25px_rgba(99,102,241,0.4)]'
+                    : 'border-violet-500/70 shadow-[0_0_15px_rgba(139,92,246,0.25)]'
+                }`}
+              >
+                <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-violet-400 to-transparent shadow-[0_0_10px_#a78bfa] animate-scanline absolute" />
               </div>
             </div>
+
+            {/* Corner Framing Marks */}
+            <div className="absolute top-3 left-3 w-4 h-4 border-t-2 border-l-2 border-indigo-500/60 pointer-events-none" />
+            <div className="absolute top-3 right-3 w-4 h-4 border-t-2 border-r-2 border-indigo-500/60 pointer-events-none" />
+            <div className="absolute bottom-3 left-3 w-4 h-4 border-b-2 border-l-2 border-indigo-500/60 pointer-events-none" />
+            <div className="absolute bottom-3 right-3 w-4 h-4 border-b-2 border-r-2 border-indigo-500/60 pointer-events-none" />
           </>
         )}
 
-        {/* Captured Preview */}
-        {capturedImage && !cameraActive && (
-          <img
-            src={capturedImage}
-            alt="Face capture"
-            className="w-full h-full object-cover"
-          />
-        )}
-
-        {!cameraActive && !capturedImage && (
-          <div className="text-center p-6 space-y-3">
-            <Camera className="w-10 h-10 text-slate-500 mx-auto" />
-            <p className="text-xs text-slate-400">Camera preview inactive</p>
-            <button
-              onClick={startCamera}
-              className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white transition"
-            >
-              Start Webcam
-            </button>
+        {/* Captured Image Preview (Persistent until retake or step reset) */}
+        {capturedImage && (
+          <div className="relative w-full h-full flex items-center justify-center">
+            <img
+              src={capturedImage}
+              alt="Biometric verification capture"
+              className="w-full h-full object-cover"
+            />
+            {isVerified && (
+              <div className="absolute inset-0 bg-emerald-950/20 backdrop-blur-2xs flex items-center justify-center">
+                <div className="p-3 rounded-2xl bg-white/95 border border-emerald-200 shadow-xl text-center space-y-1 animate-in zoom-in-95 duration-200">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
+                  <p className="text-xs font-bold text-slate-900">Biometric Authenticated</p>
+                  {verificationResult?.confidenceScore && (
+                    <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                      Confidence: {Math.round(verificationResult.confidenceScore * 100)}%
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
 
+      {/* Loading Processing State */}
       {loading && (
-        <div className="glass-card rounded-xl p-4 text-center flex items-center justify-center gap-3">
-          <RefreshCw className="w-5 h-5 text-sky-400 animate-spin" />
-          <span className="text-xs text-slate-300 font-medium">Extracting biometric vectors & matching profile...</span>
+        <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-100 flex items-center justify-center gap-2.5 text-xs text-indigo-700">
+          <RefreshCw className="w-4 h-4 animate-spin" />
+          <span className="font-semibold">Matching facial biometrics with enrolled descriptor...</span>
         </div>
       )}
 
+      {/* Error / Failed State */}
       {error && !loading && (
-        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs space-y-2.5">
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs space-y-2">
           <div className="flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-400 mt-0.5" />
-            <span>{error}</span>
+            <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0 mt-0.5" />
+            <div className="flex-1 space-y-1.5">
+              <span>{error}</span>
+              {(verificationResult?.status === 'NO_FACE_ENROLLED' || error.toLowerCase().includes('enroll face')) && (
+                <div className="pt-1 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowEnrollModal(true)}
+                    className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 font-semibold"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Register Face Profile Now</span>
+                  </button>
+                  {capturedImage && (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={async () => {
+                        try {
+                          setLoading(true);
+                          await employeeApi.enrollMyFace({ faceData: capturedImage });
+                          setError('');
+                          await verifyFacePayload(capturedImage);
+                        } catch (e) {
+                          setError(e.response?.data?.message || e.message || 'Face enrollment failed. Please retry.');
+                        } finally {
+                          setLoading(false);
+                        }
+                      }}
+                      className="btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5 font-semibold"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Use Current Photo to Register</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
-          <div className="flex gap-2 pt-1">
+        </div>
+      )}
+
+      {/* Verification Action Buttons */}
+      <div className="pt-2 flex items-center justify-between gap-2">
+        {!capturedImage ? (
+          <>
             <button
-              onClick={retakePhoto}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white transition"
-            >
-              Recapture Face
-            </button>
-            <button
+              type="button"
               onClick={simulateFaceMatch}
-              className="px-3 py-1.5 rounded-lg bg-sky-600/80 hover:bg-sky-600 text-xs font-medium text-white transition"
+              className="btn-secondary text-xs py-2 px-3"
             >
               Simulate Match
             </button>
+
+            <button
+              type="button"
+              onClick={capturePhoto}
+              className="btn-primary text-xs py-2 px-5 flex items-center gap-2"
+            >
+              <Camera className="w-4 h-4" />
+              <span>Capture & Authenticate</span>
+            </button>
+          </>
+        ) : (
+          <div className="flex items-center justify-between w-full">
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={retakePhoto}
+                className="btn-secondary text-xs py-2 px-3 flex items-center gap-1.5"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Retake Photo</span>
+              </button>
+
+              {!isVerified && (
+                <button
+                  type="button"
+                  onClick={handleVerifyAgain}
+                  disabled={loading}
+                  className="btn-outline text-xs py-2 px-3 flex items-center gap-1.5"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  <span>Verify Again</span>
+                </button>
+              )}
+            </div>
+
+            {isVerified ? (
+              <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1.5 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
+                <Check className="w-3.5 h-3.5" /> Verified
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={simulateFaceMatch}
+                className="btn-secondary text-xs py-2 px-3"
+              >
+                Simulate Match
+              </button>
+            )}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      {isVerified && (
-        <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between text-xs text-emerald-400">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
-            <span className="font-semibold">Face Verified Successfully</span>
-          </div>
-          {verificationResult?.confidenceScore && (
-            <span className="font-mono bg-emerald-500/20 px-2 py-0.5 rounded-md text-emerald-300">
-              Score: {Math.round(verificationResult.confidenceScore * 100)}%
-            </span>
-          )}
-        </div>
-      )}
-
-      {cameraActive && !loading && (
-        <div className="flex justify-center gap-3">
-          <button
-            onClick={capturePhoto}
-            className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold shadow-lg shadow-sky-600/25 transition"
-          >
-            <Camera className="w-4 h-4" />
-            <span>Capture & Verify Face</span>
-          </button>
-        </div>
-      )}
-
-      {!cameraActive && capturedImage && !isVerified && !loading && (
-        <div className="flex justify-center gap-2">
-          <button
-            onClick={retakePhoto}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Retake Photo</span>
-          </button>
-        </div>
+      {/* Face Enrollment Modal launched directly from check-in flow */}
+      {showEnrollModal && (
+        <FaceEnrollmentModal
+          isOpen={showEnrollModal}
+          onClose={() => setShowEnrollModal(false)}
+          employee={{ empCode: employeeCode }}
+          isSelfEnrollment={true}
+          onEnrolled={(newBase64) => {
+            setShowEnrollModal(false);
+            if (newBase64) {
+              setCapturedImage(newBase64);
+              verifyFacePayload(newBase64);
+            } else {
+              retakePhoto();
+            }
+          }}
+        />
       )}
     </div>
   );

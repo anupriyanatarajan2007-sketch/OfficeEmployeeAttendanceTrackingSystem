@@ -10,9 +10,17 @@ const axiosClient = axios.create({
 // Attach JWT token from localStorage if available
 axiosClient.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('attendflow_token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+    const rawToken = localStorage.getItem('attendflow_token');
+    if (rawToken && rawToken !== 'null' && rawToken !== 'undefined') {
+      const cleanToken = rawToken.startsWith('Bearer ') ? rawToken.substring(7).trim() : rawToken.trim();
+      if (cleanToken) {
+        if (typeof config.headers?.set === 'function') {
+          config.headers.set('Authorization', `Bearer ${cleanToken}`);
+        } else {
+          config.headers = config.headers || {};
+          config.headers.Authorization = `Bearer ${cleanToken}`;
+        }
+      }
     }
     return config;
   },
@@ -36,7 +44,9 @@ axiosClient.interceptors.response.use(
       error.response?.data?.error ||
       error.message ||
       'An unexpected error occurred';
-    return Promise.reject(new Error(message));
+    const customError = new Error(message);
+    customError.response = error.response;
+    return Promise.reject(customError);
   }
 );
 

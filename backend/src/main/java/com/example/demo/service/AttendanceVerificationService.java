@@ -100,7 +100,9 @@ public class AttendanceVerificationService {
         String failureReason = null;
 
         // 1. Employee status validation
-        if (employee.getStatus() != EmployeeStatus.ACTIVE) {
+        if (employee.getStatus() == null) {
+            employee.setStatus(EmployeeStatus.ACTIVE);
+        } else if (employee.getStatus() != EmployeeStatus.ACTIVE) {
             failureReason = "Employee account is not active (Status: " + employee.getStatus() + ")";
             logVerification(employee.getEmpCode(), attendanceType, false, false, false, false, "REJECTED", failureReason, latitude, longitude, distanceMeters, deviceInfo, ipAddress);
             anomalyService.recordAnomaly(employee, null, "INACTIVE_EMPLOYEE_ATTEMPT", failureReason, AnomalySeverity.MEDIUM);
@@ -111,12 +113,20 @@ public class AttendanceVerificationService {
 
         // 2. Attendance Rule Checks
         if ("CHECK_IN".equalsIgnoreCase(attendanceType)) {
-            // Duplicate Check-In check
-            if (attendanceRecordRepository.findByEmployeeCodeAndDate(employee.getEmpCode(), today).isPresent()) {
-                failureReason = "Employee has already checked in today (" + today + ")";
-                logVerification(employee.getEmpCode(), attendanceType, false, false, false, false, "REJECTED", failureReason, latitude, longitude, distanceMeters, deviceInfo, ipAddress);
-                anomalyService.recordAnomaly(employee, null, "DUPLICATE_CHECKIN_ATTEMPT", failureReason, AnomalySeverity.LOW);
-                throw new DuplicateAttendanceException(failureReason);
+            // Duplicate Check-In check: Only block if employee has an active check-in timestamp today
+            java.util.Optional<AttendanceRecord> existingOpt = attendanceRecordRepository.findByEmployeeCodeAndDate(employee.getEmpCode(), today);
+            if (existingOpt.isPresent()) {
+                AttendanceRecord existing = existingOpt.get();
+                if (existing.getCheckInTime() != null) {
+                    if (existing.getCheckOutTime() == null) {
+                        failureReason = "You have already checked in today at " + existing.getCheckInTime() + ". Please check out before checking in again.";
+                    } else {
+                        failureReason = "Attendance for today (" + today + ") is already completed (Checked in at " + existing.getCheckInTime() + ", Checked out at " + existing.getCheckOutTime() + ").";
+                    }
+                    logVerification(employee.getEmpCode(), attendanceType, false, false, false, false, "REJECTED", failureReason, latitude, longitude, distanceMeters, deviceInfo, ipAddress);
+                    anomalyService.recordAnomaly(employee, null, "DUPLICATE_CHECKIN_ATTEMPT", failureReason, AnomalySeverity.LOW);
+                    throw new DuplicateAttendanceException(failureReason);
+                }
             }
         } else if ("CHECK_OUT".equalsIgnoreCase(attendanceType)) {
             // Must have existing check-in today

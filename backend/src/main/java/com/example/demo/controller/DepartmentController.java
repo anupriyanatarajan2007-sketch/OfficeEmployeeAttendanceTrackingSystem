@@ -3,6 +3,7 @@ package com.example.demo.controller;
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,6 +34,7 @@ public class DepartmentController {
     // Example:
     // GET /api/departments
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR', 'EMPLOYEE') or hasAnyAuthority('ROLE_ADMIN', 'ROLE_HR', 'ROLE_EMPLOYEE', 'ADMIN', 'HR', 'EMPLOYEE')")
     public ResponseEntity<ApiResponse<List<Department>>> getAll(
             @RequestParam(defaultValue = "false") boolean activeOnly) {
 
@@ -47,6 +49,7 @@ public class DepartmentController {
     // Example:
     // GET /api/departments/1
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR', 'EMPLOYEE') or hasAnyAuthority('ROLE_ADMIN', 'ROLE_HR', 'ROLE_EMPLOYEE', 'ADMIN', 'HR', 'EMPLOYEE')")
     public ResponseEntity<ApiResponse<Department>> getById(
             @PathVariable Long id) {
 
@@ -59,6 +62,7 @@ public class DepartmentController {
     // Example:
     // POST /api/departments
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR') or hasAnyAuthority('ROLE_ADMIN', 'ROLE_HR', 'ADMIN', 'HR')")
     public ResponseEntity<ApiResponse<Department>> create(
             @Valid @RequestBody Department department) {
 
@@ -73,6 +77,7 @@ public class DepartmentController {
     // Example:
     // PUT /api/departments/1
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR') or hasAnyAuthority('ROLE_ADMIN', 'ROLE_HR', 'ADMIN', 'HR')")
     public ResponseEntity<ApiResponse<Department>> update(
             @PathVariable Long id,
             @Valid @RequestBody Department department) {
@@ -89,6 +94,7 @@ public class DepartmentController {
     // Example:
     // DELETE /api/departments/1
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR') or hasAnyAuthority('ROLE_ADMIN', 'ROLE_HR', 'ADMIN', 'HR')")
     public ResponseEntity<ApiResponse<Void>> delete(
             @PathVariable Long id) {
 
@@ -100,25 +106,27 @@ public class DepartmentController {
     }
 
     @PutMapping("/{id}/activate")
-public ResponseEntity<ApiResponse<Void>> activate(
-        @PathVariable Long id) {
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR') or hasAnyAuthority('ROLE_ADMIN', 'ROLE_HR', 'ADMIN', 'HR')")
+    public ResponseEntity<ApiResponse<Void>> activate(
+            @PathVariable Long id) {
 
-    departmentService.activate(id);
+        departmentService.activate(id);
 
-    return ResponseEntity.ok(
-            ApiResponse.ok("Department activated successfully", null)
-    );
-}
+        return ResponseEntity.ok(
+                ApiResponse.ok("Department activated successfully", null)
+        );
+    }
 
-@PutMapping("/{id}/deactivate")
-public ResponseEntity<ApiResponse<Void>> deactivate(
-        @PathVariable Long id) {
+    @PutMapping("/{id}/deactivate")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR') or hasAnyAuthority('ROLE_ADMIN', 'ROLE_HR', 'ADMIN', 'HR')")
+    public ResponseEntity<ApiResponse<Void>> deactivate(
+            @PathVariable Long id) {
 
-    departmentService.deactivate(id);
+        departmentService.deactivate(id);
 
-    return ResponseEntity.ok(
-            ApiResponse.ok("Department deactivated successfully", null)
-    );
-}
+        return ResponseEntity.ok(
+                ApiResponse.ok("Department deactivated successfully", null)
+        );
+    }
 
 }

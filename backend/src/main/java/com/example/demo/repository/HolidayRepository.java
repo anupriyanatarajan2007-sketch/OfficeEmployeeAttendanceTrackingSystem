@@ -13,6 +13,7 @@ import com.example.demo.model.Holiday;
 public interface HolidayRepository extends JpaRepository<Holiday, Long> {
     Optional<Holiday> findByHolidayDateAndActiveTrue(LocalDate holidayDate);
     List<Holiday> findByActiveTrueOrderByHolidayDateAsc();
+    List<Holiday> findAllByOrderByHolidayDateAsc();
     List<Holiday> findByHolidayDateBetweenAndActiveTrue(LocalDate start, LocalDate end);
     boolean existsByHolidayDate(LocalDate holidayDate);
 }

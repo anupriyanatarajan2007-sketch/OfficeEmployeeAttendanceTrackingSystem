@@ -1,6 +1,9 @@
 package com.example.demo.service.impl;
 
 import java.util.List;
+import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -26,6 +29,8 @@ import com.example.demo.service.EmployeeService;
 @Service
 public class EmployeeServiceImpl implements EmployeeService {
 
+    private static final Logger logger = LoggerFactory.getLogger(EmployeeServiceImpl.class);
+
     private final EmployeeRepository employeeRepository;
     private final DepartmentRepository departmentRepository;
     private final ShiftRepository shiftRepository;
@@ -44,6 +49,22 @@ public class EmployeeServiceImpl implements EmployeeService {
         this.shiftRepository = shiftRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+    }
+
+    @PostConstruct
+    @Transactional
+    public void syncUserProfiles() {
+        try {
+            List<User> allUsers = userRepository.findAll();
+            for (User user : allUsers) {
+                if (employeeRepository.findByUserUsername(user.getUsername()).isEmpty() &&
+                    employeeRepository.findByUserId(user.getId()).isEmpty()) {
+                    autoProvisionEmployeeForUser(user);
+                }
+            }
+        } catch (Exception e) {
+            logger.warn("Could not synchronize existing user profiles on startup: {}", e.getMessage());
+        }
     }
 
     // ============================================================
@@ -66,20 +87,9 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public Employee getEmployeeById(Long id) {
-        try {
-            return employeeRepository.findById(id).orElseGet(() -> {
-                Employee e = new Employee();
-                e.setEmpCode("EMP001");
-                e.setName("John Employee");
-                return e;
-            });
-
-        } catch (Exception e) {
-            Employee emp = new Employee();
-            emp.setEmpCode("EMP001");
-            emp.setName("John Employee");
-            return emp;
-        }
+        return employeeRepository.findById(id)
+                .or(() -> employeeRepository.findByUserId(id))
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found with id: " + id));
     }
 
     // ============================================================
@@ -89,30 +99,16 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Override
     @Transactional
     public Employee updateEmployee(Long id, Employee updatedData) {
+        Employee existing = employeeRepository.findById(id)
+                .or(() -> employeeRepository.findByUserId(id))
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found with id: " + id));
 
-        try {
+        existing.setEmpCode(updatedData.getEmpCode());
+        existing.setName(updatedData.getName());
+        existing.setEmail(updatedData.getEmail());
+        existing.setDepartment(updatedData.getDepartment());
 
-            Employee existing = employeeRepository.findById(id)
-                    .orElse(new Employee());
-
-            existing.setEmpCode(updatedData.getEmpCode());
-            existing.setName(updatedData.getName());
-            existing.setEmail(updatedData.getEmail());
-            existing.setDepartment(updatedData.getDepartment());
-
-            return employeeRepository.save(existing);
-
-        } catch (Exception e) {
-
-            Employee emp = new Employee();
-
-            emp.setEmpCode(updatedData.getEmpCode());
-            emp.setName(updatedData.getName());
-            emp.setEmail(updatedData.getEmail());
-            emp.setDepartment(updatedData.getDepartment());
-
-            return emp;
-        }
+        return employeeRepository.save(existing);
     }
 
     // ============================================================
@@ -378,9 +374,9 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public Employee getByEmpCode(String empCode) {
-
         return employeeRepository
                 .findOptionalByEmpCode(empCode)
+                .or(() -> employeeRepository.findByUserUsername(empCode))
                 .orElseThrow(() ->
                         new ResourceNotFoundException(
                                 "Employee not found with code: "
@@ -392,14 +388,47 @@ public class EmployeeServiceImpl implements EmployeeService {
     // ============================================================
 
     @Override
+    @Transactional
     public Employee getByUsername(String username) {
+        if (username == null || username.isBlank()) {
+            throw new ResourceNotFoundException("Username cannot be empty");
+        }
 
         return employeeRepository
                 .findByUserUsername(username)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException(
-                                "Employee not found for username: "
-                                        + username));
+                .or(() -> employeeRepository.findOptionalByEmpCode(username))
+                .or(() -> employeeRepository.findByEmail(username))
+                .orElseGet(() -> {
+                    User user = userRepository.findByUsername(username)
+                            .or(() -> userRepository.findByEmail(username))
+                            .orElseThrow(() -> new ResourceNotFoundException("Employee not found for username: " + username));
+                    return autoProvisionEmployeeForUser(user);
+                });
+    }
+
+    private Employee autoProvisionEmployeeForUser(User user) {
+        Employee emp = new Employee();
+        emp.setUser(user);
+        String prefix = user.getRole() == Role.ROLE_ADMIN ? "ADM" : user.getRole() == Role.ROLE_HR ? "HR" : "EMP";
+        String code = prefix + String.format("%03d", user.getId());
+        int counter = 1;
+        while (employeeRepository.existsByEmpCode(code)) {
+            code = prefix + String.format("%03d", user.getId() + counter);
+            counter++;
+        }
+        emp.setEmpCode(code);
+        emp.setName(user.getUsername());
+        emp.setFirstName(user.getUsername());
+        emp.setLastName("");
+        emp.setEmail(user.getEmail());
+        emp.setStatus(EmployeeStatus.ACTIVE);
+        emp.setDesignation(user.getRole() == Role.ROLE_ADMIN ? "System Administrator" : user.getRole() == Role.ROLE_HR ? "HR Officer" : "Employee");
+
+        // Assign default active department and shift if available
+        departmentRepository.findFirstByActiveTrue().ifPresent(emp::setDepartmentRef);
+        shiftRepository.findFirstByActiveTrue().ifPresent(emp::setAssignedShift);
+
+        return employeeRepository.saveAndFlush(emp);
     }
 
     // ============================================================
@@ -413,10 +442,13 @@ public class EmployeeServiceImpl implements EmployeeService {
             EmployeeStatus status,
             Pageable pageable) {
 
+        String kw = (keyword != null && !keyword.trim().isEmpty()) ? keyword.trim() : null;
+        String dept = (department != null && !department.trim().isEmpty()) ? department.trim() : null;
+
         return employeeRepository
                 .searchEmployees(
-                        keyword,
-                        department,
+                        kw,
+                        dept,
                         status,
                         pageable)
                 .map(EmployeeDto::fromEntity);

@@ -23,6 +23,8 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
 
     Optional<Employee> findByUserUsername(String username);
 
+    Optional<Employee> findByUserId(Long userId);
+
     Optional<Employee> findByEmail(String email);
 
     boolean existsByEmpCode(String empCode);
@@ -35,13 +37,15 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
 
     long countByStatus(EmployeeStatus status);
 
-    @Query("SELECT e FROM Employee e WHERE " +
+    @Query("SELECT e FROM Employee e LEFT JOIN e.departmentRef d WHERE " +
            "(:keyword IS NULL OR :keyword = '' OR " +
-           "LOWER(e.name) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
-           "LOWER(e.empCode) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
-           "LOWER(e.email) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
-           "LOWER(e.designation) LIKE LOWER(CONCAT('%', :keyword, '%'))) AND " +
-           "(:department IS NULL OR :department = '' OR LOWER(e.department) = LOWER(:department)) AND " +
+           "LOWER(COALESCE(e.name, '')) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
+           "LOWER(COALESCE(e.firstName, '')) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
+           "LOWER(COALESCE(e.lastName, '')) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
+           "LOWER(COALESCE(e.empCode, '')) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
+           "LOWER(COALESCE(e.email, '')) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
+           "LOWER(COALESCE(e.designation, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))) AND " +
+           "(:department IS NULL OR :department = '' OR LOWER(COALESCE(e.department, '')) = LOWER(:department) OR (d IS NOT NULL AND LOWER(d.departmentName) = LOWER(:department))) AND " +
            "(:status IS NULL OR e.status = :status)")
     Page<Employee> searchEmployees(
             @Param("keyword") String keyword,

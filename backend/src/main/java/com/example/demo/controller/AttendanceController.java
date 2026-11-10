@@ -79,9 +79,13 @@ public class AttendanceController {
 
     @PostMapping("/verify-face")
     public ResponseEntity<ApiResponse<FaceVerificationResponse>> verifyFace(
-            @RequestParam String employeeCode,
+            @RequestParam(required = false) String employeeCode,
+            Authentication authentication,
             @Valid @RequestBody FaceVerificationRequest request) {
-        FaceVerificationResponse response = faceVerificationService.verifyFace(employeeCode, request);
+        String targetCode = (employeeCode != null && !employeeCode.isBlank() && !"EMP001".equals(employeeCode))
+                ? employeeCode
+                : (authentication != null ? authentication.getName() : employeeCode);
+        FaceVerificationResponse response = faceVerificationService.verifyFace(targetCode, request);
         return ResponseEntity.ok(ApiResponse.ok(response));
     }
 

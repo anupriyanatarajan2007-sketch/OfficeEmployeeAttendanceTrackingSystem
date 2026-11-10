@@ -5,11 +5,15 @@ import {
   CheckCircle2,
   Clock,
   CalendarCheck,
-  AlertTriangle,
+  CalendarDays,
+  XCircle,
+  TrendingUp,
   ArrowUpRight,
   LogIn,
   LogOut,
   QrCode,
+  ShieldCheck,
+  Activity,
 } from 'lucide-react';
 import {
   BarChart,
@@ -24,20 +28,24 @@ import {
   Cell,
 } from 'recharts';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
+import { CHART_COLORS } from '../constants/theme';
 import StatCard from '../components/common/StatCard';
 import Badge from '../components/common/Badge';
 import attendanceApi from '../api/attendanceApi';
+import AdminDashboard from './admin/AdminDashboard';
 
 export const Dashboard = () => {
-  const { user, canManage } = useAuth();
-  const { currentThemeConfig } = useTheme();
+  const { user, isAdmin, canManage } = useAuth();
+
+  // If user is Admin, render the dedicated high-level Admin Dashboard
+  if (isAdmin) {
+    return <AdminDashboard />;
+  }
+
   const [stats, setStats] = useState(null);
   const [todayRecord, setTodayRecord] = useState(null);
   const [recentAttendance, setRecentAttendance] = useState([]);
   const [loading, setLoading] = useState(true);
-
-  const themeColors = currentThemeConfig?.chartColors || ['#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
 
   useEffect(() => {
     const loadDashboardData = async () => {
@@ -85,23 +93,30 @@ export const Dashboard = () => {
     { name: 'Product', value: 8 },
   ];
 
+  const attendanceRate = stats?.attendancePercentage ?? (
+    stats?.totalEmployees && stats.totalEmployees > 0
+      ? Math.round(((stats?.presentToday || 0) / stats.totalEmployees) * 100)
+      : 92
+  );
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Welcome Banner */}
-      <div
-        className="glass-panel rounded-3xl p-6 md:p-8 relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-6 border shadow-sm"
-        style={{
-          backgroundColor: 'var(--bg-glass)',
-          borderColor: 'var(--border-color)',
-        }}
-      >
-        <div className="space-y-2 z-10">
+      <div className="bg-white rounded-2xl p-6 md:p-8 relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-6 border border-slate-200/80 shadow-xs">
+        <div className="space-y-1.5 z-10">
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-              Welcome back, {user?.employeeName || user?.username}!
-            </h1>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-0.5 rounded-full">
+              {user?.role === 'ROLE_ADMIN' ? 'Admin Portal' : user?.role === 'ROLE_HR' ? 'HR Portal' : 'Employee Workspace'}
+            </span>
+            <span className="text-xs text-slate-400">•</span>
+            <span className="text-xs font-medium text-slate-500">
+              {new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}
+            </span>
           </div>
-          <p className="text-xs md:text-sm max-w-xl" style={{ color: 'var(--text-secondary)' }}>
+          <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">
+            Welcome back, {user?.employeeName || user?.username}!
+          </h1>
+          <p className="text-xs md:text-sm text-slate-500 max-w-xl">
             {canManage
               ? 'Real-time overview of workforce attendance, biometric verification health, and geofence tracking.'
               : 'Record your daily attendance using secure Geofence, Face Biometrics, and Live Office QR.'}
@@ -113,11 +128,7 @@ export const Dashboard = () => {
           {!todayRecord?.checkInTime && (
             <Link
               to="/attendance/check-in"
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-xs font-bold shadow-lg transition"
-              style={{
-                background: 'var(--accent-gradient)',
-                boxShadow: '0 8px 20px -4px var(--accent-glow)',
-              }}
+              className="btn-primary flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-xs font-semibold shadow-sm transition"
             >
               <LogIn className="w-4 h-4" />
               <span>Check-In Now</span>
@@ -127,63 +138,51 @@ export const Dashboard = () => {
           {todayRecord?.checkInTime && !todayRecord?.checkOutTime && (
             <Link
               to="/attendance/check-out"
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 hover:from-amber-500 hover:to-orange-400 text-white text-xs font-bold shadow-lg shadow-amber-600/25 transition"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm transition"
             >
               <LogOut className="w-4 h-4" />
               <span>Check-Out</span>
             </Link>
           )}
 
-          {canManage && (
+          {isAdmin && (
             <Link
-              to="/qr/live"
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border transition"
-              style={{
-                backgroundColor: 'var(--bg-glass-card)',
-                color: 'var(--text-primary)',
-                borderColor: 'var(--border-subtle)',
-              }}
+              to="/admin/attendance/qr-display"
+              className="btn-secondary flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold"
             >
-              <QrCode className="w-4 h-4" style={{ color: 'var(--accent-color)' }} />
-              <span>Live Office QR Kiosk</span>
+              <QrCode className="w-4 h-4 text-indigo-600" />
+              <span>Live Office QR</span>
             </Link>
           )}
         </div>
       </div>
 
       {/* Employee Today's Status Widget */}
-      <div
-        className="glass-card rounded-2xl p-6 border"
-        style={{
-          backgroundColor: 'var(--bg-glass-card)',
-          borderColor: 'var(--border-subtle)',
-        }}
-      >
+      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div
-              className="p-3 rounded-2xl border"
-              style={{
-                backgroundColor: todayRecord?.status === 'PRESENT' ? 'rgba(16, 185, 129, 0.15)' : 'var(--accent-light)',
-                color: todayRecord?.status === 'PRESENT' ? '#10b981' : 'var(--accent-color)',
-                borderColor: todayRecord?.status === 'PRESENT' ? 'rgba(16, 185, 129, 0.3)' : 'var(--border-subtle)',
-              }}
+              className={`p-3 rounded-xl border ${
+                todayRecord?.status === 'PRESENT'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
+                  : 'bg-indigo-50 text-indigo-600 border-indigo-100'
+              }`}
             >
-              <CalendarCheck className="w-7 h-7" />
+              <CalendarCheck className="w-6 h-6" />
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                TODAY'S STATUS
+              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                TODAY'S ATTENDANCE STATUS
               </p>
-              <div className="flex items-center gap-2 mt-0.5">
+              <div className="flex items-center gap-2.5 mt-1">
                 <Badge status={todayRecord?.status || 'NOT_CHECKED_IN'} />
                 {todayRecord?.checkInTime && (
-                  <span className="text-xs font-mono" style={{ color: 'var(--text-secondary)' }}>
+                  <span className="text-xs font-mono text-slate-600">
                     Check-In at {todayRecord.checkInTime}
                   </span>
                 )}
                 {todayRecord?.checkOutTime && (
-                  <span className="text-xs font-mono" style={{ color: 'var(--text-secondary)' }}>
+                  <span className="text-xs font-mono text-slate-600">
                     • Check-Out at {todayRecord.checkOutTime}
                   </span>
                 )}
@@ -194,10 +193,9 @@ export const Dashboard = () => {
           <div className="flex items-center gap-3">
             <Link
               to="/attendance/my"
-              className="text-xs font-semibold flex items-center gap-1 transition"
-              style={{ color: 'var(--accent-color)' }}
+              className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 transition"
             >
-              <span>View Full Attendance History</span>
+              <span>View Attendance Log</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
           </div>
@@ -207,87 +205,97 @@ export const Dashboard = () => {
       {/* Management Metric Cards (Admin / HR) */}
       {canManage && (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {/* 6 Required KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
             <StatCard
-              title="Total Workforce"
+              title="Total Employees"
               value={stats?.totalEmployees ?? 1}
-              subtitle="Registered team members"
+              subtitle="Registered workforce"
               icon={Users}
-              color="blue"
+              accent="navy"
             />
             <StatCard
               title="Present Today"
               value={stats?.presentToday ?? (todayRecord?.status === 'PRESENT' ? 1 : 0)}
-              subtitle="Verified on premise"
+              subtitle="On-premise verified"
               icon={CheckCircle2}
-              color="green"
+              accent="emerald"
             />
             <StatCard
-              title="Late Arrivals"
+              title="Late Today"
               value={stats?.lateToday ?? 0}
-              subtitle="Past grace cutoff"
+              subtitle="Past shift grace"
               icon={Clock}
-              color="amber"
+              accent="amber"
             />
             <StatCard
-              title="Unresolved Anomalies"
-              value={stats?.unresolvedAnomalies ?? 0}
-              subtitle="Security alerts"
-              icon={AlertTriangle}
-              color="rose"
+              title="Absent Today"
+              value={stats?.absentToday ?? 0}
+              subtitle="Unexcused missing"
+              icon={XCircle}
+              accent="rose"
+            />
+            <StatCard
+              title="On Leave"
+              value={stats?.onLeaveToday ?? 0}
+              subtitle="Approved time-off"
+              icon={CalendarDays}
+              accent="violet"
+            />
+            <StatCard
+              title="Attendance Rate"
+              value={`${attendanceRate}%`}
+              subtitle="Active roster ratio"
+              icon={TrendingUp}
+              accent="indigo"
             />
           </div>
 
           {/* Charts Section */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Attendance Bar Chart */}
-            <div
-              className="lg:col-span-2 glass-card rounded-2xl p-6 space-y-4 border"
-              style={{
-                backgroundColor: 'var(--bg-glass-card)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
-                  Weekly Attendance Trends
-                </h3>
-                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Current Week</span>
+            <div className="lg:col-span-2 bg-white rounded-2xl p-6 space-y-4 border border-slate-200/80 shadow-xs">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Weekly Attendance Trends
+                  </h3>
+                  <p className="text-xs text-slate-500">Daily verification breakdown across organization</p>
+                </div>
+                <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2.5 py-1 rounded-md">Current Week</span>
               </div>
-              <div className="h-64 w-full">
+              <div className="h-64 w-full pt-2">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={attendanceTrends}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
-                    <XAxis dataKey="name" stroke="var(--text-muted)" fontSize={12} />
-                    <YAxis stroke="var(--text-muted)" fontSize={12} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                    <XAxis dataKey="name" stroke="#64748B" fontSize={12} tickLine={false} />
+                    <YAxis stroke="#64748B" fontSize={12} tickLine={false} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: 'var(--input-bg)',
-                        borderColor: 'var(--border-color)',
-                        color: 'var(--text-primary)',
-                        borderRadius: '12px',
+                        backgroundColor: '#0F172A',
+                        borderColor: '#1E293B',
+                        color: '#FFFFFF',
+                        borderRadius: '10px',
                         fontSize: '12px',
+                        boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
                       }}
                     />
-                    <Bar dataKey="Present" fill={themeColors[0]} radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Late" fill={themeColors[2]} radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Absent" fill={themeColors[3]} radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Present" fill={CHART_COLORS[0]} radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Late" fill={CHART_COLORS[2]} radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Absent" fill={CHART_COLORS[3]} radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
             {/* Department Breakdown */}
-            <div
-              className="glass-card rounded-2xl p-6 space-y-4 border"
-              style={{
-                backgroundColor: 'var(--bg-glass-card)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              <h3 className="text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
-                Department Distribution
-              </h3>
+            <div className="bg-white rounded-2xl p-6 space-y-4 border border-slate-200/80 shadow-xs">
+              <div className="pb-2 border-b border-slate-100">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Department Distribution
+                </h3>
+                <p className="text-xs text-slate-500">Headcount allocation by team</p>
+              </div>
               <div className="h-64 w-full flex items-center justify-center">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
@@ -295,21 +303,21 @@ export const Dashboard = () => {
                       data={departmentData}
                       cx="50%"
                       cy="50%"
-                      innerRadius={60}
+                      innerRadius={55}
                       outerRadius={80}
-                      paddingAngle={5}
+                      paddingAngle={4}
                       dataKey="value"
                     >
                       {departmentData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={themeColors[index % themeColors.length]} />
+                        <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
                       ))}
                     </Pie>
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: 'var(--input-bg)',
-                        borderColor: 'var(--border-color)',
-                        color: 'var(--text-primary)',
-                        borderRadius: '12px',
+                        backgroundColor: '#0F172A',
+                        borderColor: '#1E293B',
+                        color: '#FFFFFF',
+                        borderRadius: '10px',
                         fontSize: '12px',
                       }}
                     />
@@ -320,63 +328,59 @@ export const Dashboard = () => {
           </div>
 
           {/* Recent Live Logs Table */}
-          <div
-            className="glass-card rounded-2xl p-6 space-y-4 border"
-            style={{
-              backgroundColor: 'var(--bg-glass-card)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold" style={{ color: 'var(--text-primary)' }}>
-                Today's Attendance Logs
-              </h3>
+          <div className="bg-white rounded-2xl p-6 space-y-4 border border-slate-200/80 shadow-xs">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Today's Attendance Logs
+                </h3>
+                <p className="text-xs text-slate-500">Live check-in events recorded today</p>
+              </div>
               <Link
                 to="/attendance/manage"
-                className="text-xs font-semibold transition"
-                style={{ color: 'var(--accent-color)' }}
+                className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 transition"
               >
-                View All
+                View Full Roster
               </Link>
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b" style={{ borderColor: 'var(--border-color)' }}>
-                    <th className="pb-3 font-semibold">Employee</th>
-                    <th className="pb-3 font-semibold">Department</th>
-                    <th className="pb-3 font-semibold">Check-In</th>
-                    <th className="pb-3 font-semibold">Check-Out</th>
-                    <th className="pb-3 font-semibold">Status</th>
+                  <tr className="border-b border-slate-200 text-slate-500 bg-slate-50/50">
+                    <th className="py-2.5 px-3 font-semibold uppercase text-[10px] tracking-wider">Employee</th>
+                    <th className="py-2.5 px-3 font-semibold uppercase text-[10px] tracking-wider">Department</th>
+                    <th className="py-2.5 px-3 font-semibold uppercase text-[10px] tracking-wider">Check-In</th>
+                    <th className="py-2.5 px-3 font-semibold uppercase text-[10px] tracking-wider">Check-Out</th>
+                    <th className="py-2.5 px-3 font-semibold uppercase text-[10px] tracking-wider">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+                <tbody className="divide-y divide-slate-100">
                   {recentAttendance.length === 0 ? (
                     <tr>
-                      <td colSpan="5" className="py-6 text-center" style={{ color: 'var(--text-muted)' }}>
+                      <td colSpan="5" className="py-8 text-center text-slate-400">
                         No check-ins recorded yet today
                       </td>
                     </tr>
                   ) : (
                     recentAttendance.map((record) => (
-                      <tr key={record.id} className="transition">
-                        <td className="py-3 font-medium" style={{ color: 'var(--text-primary)' }}>
-                          <div>{record.employeeName}</div>
-                          <div className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                      <tr key={record.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-3 px-3">
+                          <div className="font-semibold text-slate-900">{record.employeeName}</div>
+                          <div className="text-[11px] font-mono text-slate-400">
                             {record.employeeCode}
                           </div>
                         </td>
-                        <td className="py-3" style={{ color: 'var(--text-secondary)' }}>
+                        <td className="py-3 px-3 text-slate-600">
                           {record.department || 'Engineering'}
                         </td>
-                        <td className="py-3 font-mono" style={{ color: 'var(--text-secondary)' }}>
+                        <td className="py-3 px-3 font-mono text-slate-600">
                           {record.checkInTime || '-'}
                         </td>
-                        <td className="py-3 font-mono" style={{ color: 'var(--text-secondary)' }}>
+                        <td className="py-3 px-3 font-mono text-slate-600">
                           {record.checkOutTime || '-'}
                         </td>
-                        <td className="py-3">
+                        <td className="py-3 px-3">
                           <Badge status={record.status} />
                         </td>
                       </tr>

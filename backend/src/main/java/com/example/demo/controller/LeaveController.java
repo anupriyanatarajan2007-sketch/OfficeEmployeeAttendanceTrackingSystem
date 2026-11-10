@@ -52,19 +52,23 @@ public class LeaveController {
 
     @GetMapping("/pending")
     public ResponseEntity<ApiResponse<Page<LeaveResponseDto>>> getPendingLeaves(
+            Authentication authentication,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by("appliedAt").ascending());
-        Page<LeaveResponseDto> result = leaveService.getPendingLeaves(pageable);
+        String username = (authentication != null) ? authentication.getName() : null;
+        Page<LeaveResponseDto> result = leaveService.getPendingLeaves(username, pageable);
         return ResponseEntity.ok(ApiResponse.ok(result));
     }
 
     @GetMapping
     public ResponseEntity<ApiResponse<Page<LeaveResponseDto>>> getAllLeaves(
+            Authentication authentication,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
         Pageable pageable = PageRequest.of(page, size, Sort.by("appliedAt").descending());
-        Page<LeaveResponseDto> result = leaveService.getAllLeaves(pageable);
+        String username = (authentication != null) ? authentication.getName() : null;
+        Page<LeaveResponseDto> result = leaveService.getAllLeaves(username, pageable);
         return ResponseEntity.ok(ApiResponse.ok(result));
     }
 

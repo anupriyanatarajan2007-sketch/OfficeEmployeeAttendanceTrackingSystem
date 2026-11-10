@@ -22,6 +22,7 @@ import com.example.demo.model.User;
 import com.example.demo.repository.EmployeeRepository;
 import com.example.demo.repository.UserRepository;
 import com.example.demo.security.JwtTokenProvider;
+import com.example.demo.service.EmployeeService;
 
 import jakarta.validation.Valid;
 
@@ -33,15 +34,18 @@ public class AuthController {
     private final JwtTokenProvider tokenProvider;
     private final UserRepository userRepository;
     private final EmployeeRepository employeeRepository;
+    private final EmployeeService employeeService;
 
     public AuthController(AuthenticationManager authenticationManager,
                           JwtTokenProvider tokenProvider,
                           UserRepository userRepository,
-                          EmployeeRepository employeeRepository) {
+                          EmployeeRepository employeeRepository,
+                          EmployeeService employeeService) {
         this.authenticationManager = authenticationManager;
         this.tokenProvider = tokenProvider;
         this.userRepository = userRepository;
         this.employeeRepository = employeeRepository;
+        this.employeeService = employeeService;
     }
 
     @PostMapping("/login")
@@ -56,7 +60,12 @@ public class AuthController {
         User user = userRepository.findByUsername(loginRequest.getUsername())
                 .orElseThrow(() -> new RuntimeException("User details not found"));
 
-        Employee employee = employeeRepository.findByUserUsername(user.getUsername()).orElse(null);
+        Employee employee = null;
+        try {
+            employee = employeeService.getByUsername(user.getUsername());
+        } catch (Exception ex) {
+            employee = employeeRepository.findByUserUsername(user.getUsername()).orElse(null);
+        }
 
         LoginResponse response = new LoginResponse(
                 jwt,
@@ -81,7 +90,12 @@ public class AuthController {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new RuntimeException("User not found: " + username));
 
-        Employee employee = employeeRepository.findByUserUsername(username).orElse(null);
+        Employee employee = null;
+        try {
+            employee = employeeService.getByUsername(username);
+        } catch (Exception ex) {
+            employee = employeeRepository.findByUserUsername(username).orElse(null);
+        }
 
         LoginResponse response = new LoginResponse(
                 null,
@@ -113,7 +127,12 @@ public class AuthController {
         user.setThemePreference(newTheme);
         userRepository.save(user);
 
-        Employee employee = employeeRepository.findByUserUsername(username).orElse(null);
+        Employee employee = null;
+        try {
+            employee = employeeService.getByUsername(username);
+        } catch (Exception ex) {
+            employee = employeeRepository.findByUserUsername(username).orElse(null);
+        }
 
         LoginResponse response = new LoginResponse(
                 null,

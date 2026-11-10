@@ -10,8 +10,12 @@ public class DashboardStatsDto {
     private long absentToday;
     private long lateToday;
     private long onLeaveToday;
+    private long currentlyWorking;
     private double attendancePercentage;
     private long suspiciousAttemptsCount;
+
+    private List<AttendanceResponseDto> recentCheckIns;
+    private List<AttendanceResponseDto> recentCheckOuts;
 
     private List<Map<String, Object>> departmentAttendance;
     private List<Map<String, Object>> weeklyAttendance;
@@ -36,6 +40,15 @@ public class DashboardStatsDto {
 
     public long getOnLeaveToday() { return onLeaveToday; }
     public void setOnLeaveToday(long onLeaveToday) { this.onLeaveToday = onLeaveToday; }
+
+    public long getCurrentlyWorking() { return currentlyWorking; }
+    public void setCurrentlyWorking(long currentlyWorking) { this.currentlyWorking = currentlyWorking; }
+
+    public List<AttendanceResponseDto> getRecentCheckIns() { return recentCheckIns; }
+    public void setRecentCheckIns(List<AttendanceResponseDto> recentCheckIns) { this.recentCheckIns = recentCheckIns; }
+
+    public List<AttendanceResponseDto> getRecentCheckOuts() { return recentCheckOuts; }
+    public void setRecentCheckOuts(List<AttendanceResponseDto> recentCheckOuts) { this.recentCheckOuts = recentCheckOuts; }
 
     public double getAttendancePercentage() { return attendancePercentage; }
     public void setAttendancePercentage(double attendancePercentage) { this.attendancePercentage = attendancePercentage; }

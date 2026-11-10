@@ -93,12 +93,12 @@ public class AttendanceScheduler {
 
             // Check if on approved leave
             if (leaveService.isEmployeeOnApprovedLeave(emp.getEmpCode(), today)) {
-                // Record LEAVE in attendance
+                // Record ON_LEAVE in attendance
                 AttendanceRecord leaveRecord = new AttendanceRecord();
                 leaveRecord.setEmployee(emp);
                 leaveRecord.setEmployeeCode(emp.getEmpCode());
                 leaveRecord.setDate(today);
-                leaveRecord.setStatus(AttendanceStatus.LEAVE.name());
+                leaveRecord.setStatus("ON_LEAVE");
                 leaveRecord.setShiftName(emp.getAssignedShift() != null ? emp.getAssignedShift().getShiftName() : "General Shift");
                 attendanceRecordRepository.save(leaveRecord);
                 continue;

@@ -11,6 +11,7 @@ import com.example.demo.model.Department;
 @Repository
 public interface DepartmentRepository extends JpaRepository<Department, Long> {
     List<Department> findByActiveTrue();
+    Optional<Department> findFirstByActiveTrue();
     Optional<Department> findByDepartmentNameIgnoreCase(String departmentName);
     boolean existsByDepartmentNameIgnoreCase(String departmentName);
 }

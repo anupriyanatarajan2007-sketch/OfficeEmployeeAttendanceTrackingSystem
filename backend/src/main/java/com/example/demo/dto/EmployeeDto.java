@@ -27,6 +27,7 @@ public class EmployeeDto {
     private String shiftName;
     private String username;
     private String password; // optional on create
+    private String role;
 
     public EmployeeDto() {}
 
@@ -36,7 +37,19 @@ public class EmployeeDto {
         dto.setEmpCode(emp.getEmpCode());
         dto.setFirstName(emp.getFirstName());
         dto.setLastName(emp.getLastName());
-        dto.setName(emp.getName());
+
+        String fullName = emp.getName();
+        if (fullName == null || fullName.isBlank()) {
+            if (emp.getFirstName() != null && emp.getLastName() != null) {
+                fullName = (emp.getFirstName() + " " + emp.getLastName()).trim();
+            } else if (emp.getFirstName() != null) {
+                fullName = emp.getFirstName().trim();
+            } else if (emp.getUser() != null) {
+                fullName = emp.getUser().getUsername();
+            }
+        }
+        dto.setName(fullName);
+
         dto.setEmail(emp.getEmail());
         dto.setPhone(emp.getPhone());
         dto.setDepartment(emp.getDepartment());
@@ -58,6 +71,13 @@ public class EmployeeDto {
         }
         if (emp.getUser() != null) {
             dto.setUsername(emp.getUser().getUsername());
+            if (emp.getUser().getRole() != null) {
+                dto.setRole(emp.getUser().getRole().name());
+            } else {
+                dto.setRole("ROLE_EMPLOYEE");
+            }
+        } else {
+            dto.setRole("ROLE_EMPLOYEE");
         }
         return dto;
     }
@@ -124,4 +144,7 @@ public class EmployeeDto {
 
     public String getPassword() { return password; }
     public void setPassword(String password) { this.password = password; }
+
+    public String getRole() { return role; }
+    public void setRole(String role) { this.role = role; }
 }

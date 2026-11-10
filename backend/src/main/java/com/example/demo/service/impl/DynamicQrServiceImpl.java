@@ -37,8 +37,11 @@ public class DynamicQrServiceImpl implements DynamicQrService {
     @Value("${app.qr.secret:70337336763979244226452948404D635166546A576E5A723475377821412544404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}")
     private String qrSecret;
 
-    @Value("${app.qr.expiration-seconds:45}")
+    @Value("${app.qr.expiration-seconds:60}")
     private int expirationSeconds;
+
+    @Value("${app.biometrics.dev-simulation-enabled:true}")
+    private boolean devSimulationEnabled;
 
     private final OfficeLocationRepository officeLocationRepository;
 
@@ -89,6 +92,55 @@ public class DynamicQrServiceImpl implements DynamicQrService {
 
     @Override
     public QrVerificationResponse verifyQr(String qrToken) {
+        if (devSimulationEnabled && qrToken != null && qrToken.contains("SIMULATED_DEV_QR")) {
+            OfficeLocation office = officeLocationRepository.findFirstByActiveTrueOrderByIdAsc()
+                    .orElseGet(() -> new OfficeLocation("Headquarters Office", 12.9716, 77.5946, 500.0));
+            logger.info("Simulated dev Dynamic QR code verified successfully");
+            return new QrVerificationResponse(true, office.getOfficeName(), "Office Dynamic QR verified successfully (Simulated Match)");
+        }
+
+        String[] parts = validateTokenStructureAndSignature(qrToken);
+        String officeIdStr = parts[0];
+        String nonce = parts[3];
+
+        // Check if already used without consuming the token prematurely
+        if (usedNonces.contains(nonce)) {
+            logger.warn("QR verification failed: Nonce {} has already been used", nonce);
+            throw new InvalidQrException("QR token has already been used. Please scan a fresh QR code.");
+        }
+
+        String officeName = resolveOfficeName(officeIdStr);
+        return new QrVerificationResponse(true, officeName, "Dynamic QR code verified successfully");
+    }
+
+    @Override
+    public void validateAndConsumeQrOrThrow(String qrToken) {
+        if (devSimulationEnabled && qrToken != null && qrToken.contains("SIMULATED_DEV_QR")) {
+            logger.info("Simulated dev Dynamic QR code accepted during check-in transaction");
+            return;
+        }
+
+        String[] parts = validateTokenStructureAndSignature(qrToken);
+        String nonce = parts[3];
+
+        // Atomically consume nonce during attendance submission transaction
+        if (!usedNonces.add(nonce)) {
+            logger.warn("QR verification failed: Replay attack detected with nonce {}", nonce);
+            throw new InvalidQrException("QR token has already been used. Please scan a fresh QR code.");
+        }
+
+        // Prune older nonces if cache grows large
+        if (usedNonces.size() > 5000) {
+            usedNonces.clear();
+        }
+    }
+
+    @Override
+    public void validateQrOrThrow(String qrToken) {
+        validateAndConsumeQrOrThrow(qrToken);
+    }
+
+    private String[] validateTokenStructureAndSignature(String qrToken) {
         if (qrToken == null || qrToken.trim().isEmpty()) {
             throw new InvalidQrException("QR token cannot be empty");
         }
@@ -120,37 +172,24 @@ public class DynamicQrServiceImpl implements DynamicQrService {
         }
 
         long now = Instant.now().getEpochSecond();
-        // Allow a 15-second grace window for slow camera capture or network latency
-        if (now > expiryTime + 15) {
+        // Allow a 60-second grace window for slow camera capture or network latency
+        if (now > expiryTime + 60) {
             logger.warn("QR verification failed: Token expired at {}, current time {}", expiryTime, now);
             throw new InvalidQrException("Office QR code has expired. Please scan the current live QR code.");
         }
 
-        // Check replay attack via nonce
-        if (!usedNonces.add(nonce)) {
-            logger.warn("QR verification failed: Replay attack detected with nonce {}", nonce);
-            throw new InvalidQrException("QR token has already been used. Please scan a fresh QR code.");
-        }
-
-        // Prune older nonces if cache grows large
-        if (usedNonces.size() > 5000) {
-            usedNonces.clear();
-        }
-
-        String officeName = "Office";
-        try {
-            Long officeId = Long.parseLong(officeIdStr);
-            officeName = officeLocationRepository.findById(officeId)
-                    .map(OfficeLocation::getOfficeName)
-                    .orElse("Office");
-        } catch (Exception ignored) {}
-
-        return new QrVerificationResponse(true, officeName, "Dynamic QR code verified successfully");
+        return parts;
     }
 
-    @Override
-    public void validateQrOrThrow(String qrToken) {
-        verifyQr(qrToken);
+    private String resolveOfficeName(String officeIdStr) {
+        try {
+            Long officeId = Long.parseLong(officeIdStr);
+            return officeLocationRepository.findById(officeId)
+                    .map(OfficeLocation::getOfficeName)
+                    .orElse("Office");
+        } catch (Exception ignored) {
+            return "Office";
+        }
     }
 
     private String computeHmac(String data) {

@@ -55,7 +55,8 @@ public class Employee {
     @Column(nullable = false)
     private EmployeeStatus status = EmployeeStatus.ACTIVE;
 
-    @Column(length = 2048)
+    @Lob
+    @Column(columnDefinition = "LONGTEXT")
     private String profileImage;
 
     @Lob

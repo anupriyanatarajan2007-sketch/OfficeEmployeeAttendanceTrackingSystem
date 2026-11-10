@@ -28,6 +28,13 @@ public interface AttendanceRecordRepository extends JpaRepository<AttendanceReco
 
     long countByDateAndStatus(LocalDate date, String status);
 
+    @Query("SELECT COUNT(a) FROM AttendanceRecord a WHERE a.date = :date AND a.checkInTime IS NOT NULL AND a.checkOutTime IS NULL")
+    long countCurrentlyWorkingByDate(@Param("date") LocalDate date);
+
+    List<AttendanceRecord> findTop10ByDateAndCheckInTimeIsNotNullOrderByCheckInTimeDesc(LocalDate date);
+
+    List<AttendanceRecord> findTop10ByDateAndCheckOutTimeIsNotNullOrderByCheckOutTimeDesc(LocalDate date);
+
     @Query("SELECT COUNT(a) FROM AttendanceRecord a WHERE a.date = :date AND a.lateMinutes > 0")
     long countLateArrivalsByDate(@Param("date") LocalDate date);
 

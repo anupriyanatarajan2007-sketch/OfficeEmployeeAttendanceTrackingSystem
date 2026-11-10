@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 
-export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-xl' }) => {
+export const Modal = ({ isOpen, onClose, title, subtitle, children, maxWidth = 'max-w-xl' }) => {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' && isOpen) {
@@ -15,48 +15,35 @@ export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-xl' 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 backdrop-blur-md transition-opacity"
-        style={{ backgroundColor: 'var(--modal-backdrop)' }}
+        className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200"
         onClick={onClose}
       />
 
-      {/* Modal dialog */}
+      {/* Modal Dialog Box */}
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className={`relative z-10 w-full ${maxWidth} rounded-2xl border shadow-2xl p-6 overflow-hidden animate-in fade-in zoom-in-95 duration-200`}
-        style={{
-          backgroundColor: 'var(--modal-bg)',
-          borderColor: 'var(--border-color)',
-          color: 'var(--text-primary)',
-        }}
+        className={`relative z-10 w-full ${maxWidth} bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-8`}
       >
-        <div
-          className="flex items-center justify-between pb-4 mb-4 border-b"
-          style={{ borderColor: 'var(--border-color)' }}
-        >
-          <h3 id="modal-title" className="text-lg font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-            {title}
-          </h3>
+        <div className="flex items-start justify-between pb-4 mb-4 border-b border-slate-100">
+          <div>
+            <h3 id="modal-title" className="text-base font-bold text-slate-900 tracking-tight">
+              {title}
+            </h3>
+            {subtitle && (
+              <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
+            )}
+          </div>
           <button
             onClick={onClose}
             aria-label="Close dialog"
-            className="p-1.5 rounded-lg transition"
-            style={{ color: 'var(--text-secondary)' }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.backgroundColor = 'var(--accent-light)';
-              e.currentTarget.style.color = 'var(--text-primary)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.backgroundColor = 'transparent';
-              e.currentTarget.style.color = 'var(--text-secondary)';
-            }}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 

@@ -1,6 +1,7 @@
 package com.example.demo.security;
 
 import java.security.Key;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
@@ -63,18 +64,40 @@ public class JwtTokenProvider {
     }
 
     public String getUsernameFromJwt(String token) {
+        if (token == null) return null;
         Claims claims = Jwts.parser()
                 .setSigningKey(getSigningKey())
                 .build()
-                .parseClaimsJws(token)
+                .parseClaimsJws(token.trim())
                 .getBody();
 
         return claims.getSubject();
     }
 
-    public boolean validateToken(String authToken) {
+    public List<String> getRolesFromJwt(String token) {
+        if (token == null) return Collections.emptyList();
         try {
-            Jwts.parser().setSigningKey(getSigningKey()).build().parseClaimsJws(authToken);
+            Claims claims = Jwts.parser()
+                    .setSigningKey(getSigningKey())
+                    .build()
+                    .parseClaimsJws(token.trim())
+                    .getBody();
+
+            Object rolesObj = claims.get("roles");
+            if (rolesObj instanceof List<?> list) {
+                return list.stream().map(Object::toString).toList();
+            }
+        } catch (Exception ignored) {
+        }
+        return Collections.emptyList();
+    }
+
+    public boolean validateToken(String authToken) {
+        if (authToken == null || authToken.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            Jwts.parser().setSigningKey(getSigningKey()).build().parseClaimsJws(authToken.trim());
             return true;
         } catch (JwtException | IllegalArgumentException ex) {
             return false;

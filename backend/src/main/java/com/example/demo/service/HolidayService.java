@@ -10,6 +10,8 @@ public interface HolidayService {
     Holiday update(Long id, Holiday holiday);
     Holiday getById(Long id);
     List<Holiday> getAll();
+    Holiday activate(Long id);
+    Holiday deactivate(Long id);
     void delete(Long id);
     boolean isHoliday(LocalDate date);
 }

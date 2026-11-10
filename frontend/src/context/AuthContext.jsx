@@ -20,16 +20,16 @@ export const AuthProvider = ({ children }) => {
           if (res && res.data) {
             setUser(res.data);
             localStorage.setItem('attendflow_user', JSON.stringify(res.data));
-            if (res.data.themePreference) {
-              const pref = res.data.themePreference.toUpperCase();
-              document.documentElement.setAttribute('data-theme', pref);
-              localStorage.setItem('attendflow_theme', pref);
-            }
+            localStorage.removeItem('attendflow_theme');
+            document.documentElement.removeAttribute('data-theme');
           }
         } catch (err) {
           console.warn('Session expired or invalid:', err.message);
           logout();
         }
+      } else {
+        localStorage.removeItem('attendflow_theme');
+        document.documentElement.removeAttribute('data-theme');
       }
       setLoading(false);
     };
@@ -45,11 +45,8 @@ export const AuthProvider = ({ children }) => {
       setUser(userData);
       localStorage.setItem('attendflow_token', jwtToken);
       localStorage.setItem('attendflow_user', JSON.stringify(userData));
-      if (userData.themePreference) {
-        const pref = userData.themePreference.toUpperCase();
-        document.documentElement.setAttribute('data-theme', pref);
-        localStorage.setItem('attendflow_theme', pref);
-      }
+      localStorage.removeItem('attendflow_theme');
+      document.documentElement.removeAttribute('data-theme');
       return userData;
     }
     throw new Error('Login failed: Invalid server response');
@@ -58,6 +55,8 @@ export const AuthProvider = ({ children }) => {
   const logout = () => {
     localStorage.removeItem('attendflow_token');
     localStorage.removeItem('attendflow_user');
+    localStorage.removeItem('attendflow_theme');
+    document.documentElement.removeAttribute('data-theme');
     setToken(null);
     setUser(null);
   };

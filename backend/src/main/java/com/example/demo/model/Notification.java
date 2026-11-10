@@ -2,6 +2,8 @@ package com.example.demo.model;
 
 import java.time.LocalDateTime;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -37,6 +39,7 @@ public class Notification {
     @Column(nullable = false)
     private NotificationType type = NotificationType.INFO;
 
+    @JsonProperty("isRead")
     private boolean isRead = false;
 
     private LocalDateTime createdAt;
@@ -74,8 +77,14 @@ public class Notification {
     public NotificationType getType() { return type; }
     public void setType(NotificationType type) { this.type = type; }
 
+    @JsonProperty("isRead")
     public boolean isRead() { return isRead; }
+
+    @JsonProperty("isRead")
     public void setRead(boolean read) { isRead = read; }
+
+    @JsonProperty("read")
+    public boolean getRead() { return isRead; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
