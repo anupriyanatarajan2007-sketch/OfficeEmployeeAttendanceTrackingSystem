@@ -17,9 +17,10 @@ export const AuthProvider = ({ children }) => {
       if (savedToken) {
         try {
           const res = await authApi.getCurrentUser();
-          if (res && res.data) {
-            setUser(res.data);
-            localStorage.setItem('attendflow_user', JSON.stringify(res.data));
+          const payload = res?.data !== undefined ? res.data : res;
+          if (payload && (payload.id || payload.username)) {
+            setUser(payload);
+            localStorage.setItem('attendflow_user', JSON.stringify(payload));
             localStorage.removeItem('attendflow_theme');
             document.documentElement.removeAttribute('data-theme');
           }
@@ -39,8 +40,9 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (username, password) => {
     const res = await authApi.login({ username, password });
-    if (res && res.data) {
-      const { token: jwtToken, ...userData } = res.data;
+    const payload = res?.data !== undefined ? res.data : res;
+    if (payload && (payload.token || payload.id)) {
+      const { token: jwtToken, ...userData } = payload;
       setToken(jwtToken);
       setUser(userData);
       localStorage.setItem('attendflow_token', jwtToken);

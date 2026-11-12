@@ -91,9 +91,10 @@ public class SecurityConfig {
                 // Face enrollment endpoints for all employee roles
                 .requestMatchers(HttpMethod.POST, "/api/employees/*/enroll-face", "/api/employees/me/enroll-face").hasAnyRole("ADMIN", "HR", "EMPLOYEE")
 
-                // Read-only access to active departments and shifts for all authenticated roles
+                // Read-only access to active departments, shifts, and office locations for all authenticated roles
                 .requestMatchers(HttpMethod.GET, "/api/departments", "/api/departments/**").hasAnyRole("ADMIN", "HR", "EMPLOYEE")
                 .requestMatchers(HttpMethod.GET, "/api/shifts", "/api/shifts/**").hasAnyRole("ADMIN", "HR", "EMPLOYEE")
+                .requestMatchers(HttpMethod.GET, "/api/office-location", "/api/office-location/**").hasAnyRole("ADMIN", "HR", "EMPLOYEE")
 
                 // Admin & HR management endpoints
                 .requestMatchers(HttpMethod.POST, "/api/employees", "/api/employees/**").hasAnyRole("ADMIN", "HR")

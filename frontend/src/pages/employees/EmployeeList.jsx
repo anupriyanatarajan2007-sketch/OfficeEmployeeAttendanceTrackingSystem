@@ -46,6 +46,10 @@ const EMPTY_FORM = {
   shiftId: '',
   username: '',
   password: '',
+  joiningDate: '',
+  dateOfBirth: '',
+  gender: '',
+  address: '',
 };
 
 export const EmployeeList = () => {
@@ -194,16 +198,20 @@ export const EmployeeList = () => {
   const openEditModal = (emp) => {
     setEditingEmp(emp);
     setFormData({
-      empCode: emp.empCode,
+      empCode: emp.empCode || '',
       firstName: emp.firstName || emp.name?.split(' ')[0] || '',
       lastName: emp.lastName || emp.name?.split(' ')[1] || '',
-      email: emp.email,
+      email: emp.email || '',
       phone: emp.phone || '',
       designation: emp.designation || '',
       departmentId: emp.departmentId || '',
       shiftId: emp.shiftId || '',
-      username: emp.username || '',
+      username: emp.username || emp.empCode || '',
       password: '',
+      joiningDate: emp.joiningDate || '',
+      dateOfBirth: emp.dateOfBirth || '',
+      gender: emp.gender || '',
+      address: emp.address || '',
     });
     setShowAddModal(true);
   };
@@ -898,6 +906,81 @@ export const EmployeeList = () => {
             </div>
           </div>
 
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                Joining Date
+              </label>
+              <input
+                type="date"
+                value={formData.joiningDate || ''}
+                onChange={(e) => setFormData({ ...formData, joiningDate: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--input-bg)',
+                  color: 'var(--input-text)',
+                  borderColor: 'var(--input-border)',
+                }}
+              />
+            </div>
+            <div>
+              <label className="block font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                Date of Birth
+              </label>
+              <input
+                type="date"
+                value={formData.dateOfBirth || ''}
+                onChange={(e) => setFormData({ ...formData, dateOfBirth: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--input-bg)',
+                  color: 'var(--input-text)',
+                  borderColor: 'var(--input-border)',
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                Gender
+              </label>
+              <select
+                value={formData.gender || ''}
+                onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--input-bg)',
+                  color: 'var(--input-text)',
+                  borderColor: 'var(--input-border)',
+                }}
+              >
+                <option value="">Select Gender</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                Address
+              </label>
+              <input
+                type="text"
+                value={formData.address || ''}
+                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                placeholder="123 Office Street, Suite 400"
+                className="w-full px-3 py-2 rounded-xl focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--input-bg)',
+                  color: 'var(--input-text)',
+                  borderColor: 'var(--input-border)',
+                }}
+              />
+            </div>
+          </div>
+
           {!editingEmp && (
             <div className="grid grid-cols-2 gap-3 pt-1 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
               <div>
@@ -908,7 +991,7 @@ export const EmployeeList = () => {
                   type="text"
                   value={formData.username}
                   onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                  placeholder="Defaults to employee code"
+                  placeholder="Defaults to employee code if blank"
                   className="w-full px-3 py-2 rounded-xl focus:outline-none"
                   style={{
                     backgroundColor: 'var(--input-bg)',
@@ -919,13 +1002,14 @@ export const EmployeeList = () => {
               </div>
               <div>
                 <label className="block font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-                  Initial Password
+                  Password *
                 </label>
                 <input
                   type="password"
+                  required={!editingEmp}
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  placeholder="Default password"
+                  placeholder="Enter secure password"
                   className="w-full px-3 py-2 rounded-xl focus:outline-none"
                   style={{
                     backgroundColor: 'var(--input-bg)',

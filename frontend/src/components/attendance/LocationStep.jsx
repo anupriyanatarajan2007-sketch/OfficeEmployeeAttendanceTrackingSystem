@@ -1,12 +1,31 @@
 import React, { useState, useEffect } from 'react';
 import { MapPin, CheckCircle2, AlertCircle, RefreshCw, Compass } from 'lucide-react';
 import attendanceApi from '../../api/attendanceApi';
+import officeLocationApi from '../../api/officeLocationApi';
 
 export const LocationStep = ({ onVerified, isVerified, locationData }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [coords, setCoords] = useState(null);
   const [verificationResult, setVerificationResult] = useState(locationData || null);
+  const [activeOffice, setActiveOffice] = useState(null);
+
+  const isDevMode = import.meta.env.DEV || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+
+  useEffect(() => {
+    const fetchActiveOffice = async () => {
+      try {
+        const res = await officeLocationApi.getActive();
+        const office = res?.data?.data || res?.data || res;
+        if (office && office.officeName) {
+          setActiveOffice(office);
+        }
+      } catch (err) {
+        console.warn('Could not fetch active office configuration:', err);
+      }
+    };
+    fetchActiveOffice();
+  }, []);
 
   const requestLocation = () => {
     setLoading(true);
@@ -37,9 +56,8 @@ export const LocationStep = ({ onVerified, isVerified, locationData }) => {
   const useTestOfficeCoordinates = async () => {
     setLoading(true);
     setError('');
-    // 12.9716, 77.5946 (Bangalore HQ)
-    const lat = 12.9716;
-    const lon = 77.5946;
+    const lat = activeOffice?.latitude ?? 12.9716;
+    const lon = activeOffice?.longitude ?? 77.5946;
     setCoords({ lat, lon });
     await verifyWithBackend(lat, lon);
   };
@@ -86,7 +104,7 @@ export const LocationStep = ({ onVerified, isVerified, locationData }) => {
               Step 1: Geofence Location Verification
             </h3>
             <p className="text-[11px] text-slate-500">
-              Confirm physical presence within authorized office perimeter
+              Confirm physical presence within authorized office perimeter {activeOffice ? `(${activeOffice.officeName})` : ''}
             </p>
           </div>
         </div>
@@ -119,12 +137,14 @@ export const LocationStep = ({ onVerified, isVerified, locationData }) => {
             >
               Retry GPS
             </button>
-            <button
-              onClick={useTestOfficeCoordinates}
-              className="btn-primary text-xs py-1.5 px-3"
-            >
-              Simulate Office Location
-            </button>
+            {isDevMode && (
+              <button
+                onClick={useTestOfficeCoordinates}
+                className="btn-primary text-xs py-1.5 px-3"
+              >
+                Simulate Office Location
+              </button>
+            )}
           </div>
         </div>
       )}

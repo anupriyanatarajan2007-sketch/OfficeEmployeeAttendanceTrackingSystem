@@ -2,6 +2,7 @@
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './ProtectedRoute';
+import { useAuth } from '../context/AuthContext';
 
 // Pages
 import Login from '../pages/Login';
@@ -28,12 +29,25 @@ import ProfilePage from '../pages/profile/ProfilePage';
 import ProfileChangeRequestsPage from '../pages/profile/ProfileChangeRequestsPage';
 
 export const AppRoutes = () => {
+  const { isAuthenticated } = useAuth();
+
   return (
     <Routes>
 
       {/* =========================
-          PUBLIC ROUTES
+          ROOT & PUBLIC ROUTES
       ========================== */}
+
+      <Route
+        path="/"
+        element={
+          isAuthenticated ? (
+            <Navigate to="/dashboard" replace />
+          ) : (
+            <Navigate to="/login" replace />
+          )
+        }
+      />
 
       <Route
         path="/login"
@@ -261,7 +275,7 @@ export const AppRoutes = () => {
         path="*"
         element={
           <Navigate
-            to="/dashboard"
+            to={isAuthenticated ? "/dashboard" : "/login"}
             replace
           />
         }

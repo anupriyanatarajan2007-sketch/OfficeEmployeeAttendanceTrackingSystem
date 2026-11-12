@@ -1,5 +1,6 @@
 package com.example.demo.service.impl;
 
+import java.time.LocalDate;
 import java.util.List;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
@@ -19,6 +20,7 @@ import com.example.demo.model.Employee;
 import com.example.demo.model.EmployeeStatus;
 import com.example.demo.model.Role;
 import com.example.demo.model.Shift;
+import com.example.demo.model.ThemePreference;
 import com.example.demo.model.User;
 import com.example.demo.repository.DepartmentRepository;
 import com.example.demo.repository.EmployeeRepository;
@@ -55,6 +57,22 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Transactional
     public void syncUserProfiles() {
         try {
+            // 1. Link any existing employees that lack a user reference
+            List<Employee> allEmployees = employeeRepository.findAll();
+            for (Employee emp : allEmployees) {
+                if (emp.getUser() == null) {
+                    if (emp.getEmail() != null) {
+                        userRepository.findByEmail(emp.getEmail().toLowerCase())
+                                .or(() -> userRepository.findByUsername(emp.getEmpCode().toLowerCase()))
+                                .ifPresent(u -> {
+                                    emp.setUser(u);
+                                    employeeRepository.save(emp);
+                                });
+                    }
+                }
+            }
+
+            // 2. Provision employees for any existing users that lack an employee record
             List<User> allUsers = userRepository.findAll();
             for (User user : allUsers) {
                 if (employeeRepository.findByUserUsername(user.getUsername()).isEmpty() &&
@@ -126,136 +144,144 @@ public class EmployeeServiceImpl implements EmployeeService {
     }
 
     // ============================================================
-    // CREATE EMPLOYEE FROM DTO
+    // ============================================================
+    // CREATE EMPLOYEE FROM DTO (Registration)
     // ============================================================
 
     @Override
     @Transactional
     public Employee createFromDto(EmployeeDto dto) {
-
-        // Check employee code
-        if (employeeRepository.existsByEmpCode(dto.getEmpCode())) {
-            throw new DuplicateResourceException(
-                    "Employee code already exists: " + dto.getEmpCode());
+        if (dto == null) {
+            throw new IllegalArgumentException("Employee registration details are required");
         }
 
-        // Check email
-        if (employeeRepository.existsByEmail(dto.getEmail())) {
-            throw new DuplicateResourceException(
-                    "Email already in use: " + dto.getEmail());
+        // 1. Email validation
+        if (dto.getEmail() == null || dto.getEmail().trim().isEmpty()) {
+            throw new IllegalArgumentException("Email address is required");
+        }
+        String trimmedEmail = dto.getEmail().trim().toLowerCase();
+
+        if (employeeRepository.existsByEmail(trimmedEmail)) {
+            throw new DuplicateResourceException("Email already in use: " + trimmedEmail);
+        }
+        if (userRepository.existsByEmail(trimmedEmail)) {
+            throw new DuplicateResourceException("User email already in use: " + trimmedEmail);
         }
 
-        Employee emp = new Employee();
+        // 2. Employee Code assignment or unique generation
+        String empCode = (dto.getEmpCode() != null && !dto.getEmpCode().trim().isEmpty())
+                ? dto.getEmpCode().trim().toUpperCase()
+                : generateUniqueEmpCode();
 
-        emp.setEmpCode(dto.getEmpCode());
-        emp.setFirstName(dto.getFirstName());
-        emp.setLastName(dto.getLastName());
-        emp.setName(dto.getName());
-        emp.setEmail(dto.getEmail());
-        emp.setPhone(dto.getPhone());
-        emp.setDesignation(dto.getDesignation());
-        emp.setJoiningDate(dto.getJoiningDate());
-        emp.setDateOfBirth(dto.getDateOfBirth());
-        emp.setGender(dto.getGender());
-        emp.setAddress(dto.getAddress());
+        if (employeeRepository.existsByEmpCode(empCode)) {
+            throw new DuplicateResourceException("Employee code already exists: " + empCode);
+        }
 
-        // Default employee status = ACTIVE
-        emp.setStatus(
-                dto.getStatus() != null
-                        ? dto.getStatus()
-                        : EmployeeStatus.ACTIVE
+        // 3. Username assignment and validation
+        String username = (dto.getUsername() != null && !dto.getUsername().trim().isEmpty())
+                ? dto.getUsername().trim()
+                : empCode.toLowerCase();
+
+        if (userRepository.existsByUsername(username)) {
+            throw new DuplicateResourceException("Username already in use: " + username);
+        }
+
+        // 4. Password validation (NEVER store plain-text or use hardcoded fallbacks)
+        if (dto.getPassword() == null || dto.getPassword().trim().isEmpty()) {
+            throw new IllegalArgumentException("Password is required for employee registration");
+        }
+        String rawPassword = dto.getPassword().trim();
+
+        // 5. Role determination
+        Role role = Role.ROLE_EMPLOYEE;
+        if (dto.getRole() != null && !dto.getRole().trim().isEmpty()) {
+            String r = dto.getRole().trim().toUpperCase();
+            if (!r.startsWith("ROLE_")) {
+                r = "ROLE_" + r;
+            }
+            try {
+                role = Role.valueOf(r);
+            } catch (IllegalArgumentException ignored) {
+                role = Role.ROLE_EMPLOYEE;
+            }
+        }
+
+        // 6. Create User record
+        User user = new User(
+                username,
+                passwordEncoder.encode(rawPassword),
+                trimmedEmail,
+                role
         );
+        user.setActive(true);
+        user.setThemePreference(ThemePreference.DARK);
+        User savedUser = userRepository.saveAndFlush(user);
 
+        // 7. Create Employee record linked to User
+        Employee emp = new Employee();
+        emp.setUser(savedUser);
+        emp.setEmpCode(empCode);
+        emp.setEmail(trimmedEmail);
+
+        String firstName = (dto.getFirstName() != null) ? dto.getFirstName().trim() : "";
+        String lastName = (dto.getLastName() != null) ? dto.getLastName().trim() : "";
+        emp.setFirstName(firstName);
+        emp.setLastName(lastName);
+
+        String fullName = (dto.getName() != null && !dto.getName().trim().isEmpty())
+                ? dto.getName().trim()
+                : ((firstName + " " + lastName).trim().isEmpty() ? username : (firstName + " " + lastName).trim());
+        emp.setName(fullName);
+
+        emp.setPhone(dto.getPhone() != null && !dto.getPhone().trim().isEmpty() ? dto.getPhone().trim() : null);
+        emp.setDesignation(dto.getDesignation() != null && !dto.getDesignation().trim().isEmpty() ? dto.getDesignation().trim() : "Employee");
+        emp.setJoiningDate(dto.getJoiningDate() != null ? dto.getJoiningDate() : LocalDate.now());
+        emp.setDateOfBirth(dto.getDateOfBirth());
+        emp.setGender(dto.getGender() != null && !dto.getGender().trim().isEmpty() ? dto.getGender().trim() : "Not Specified");
+        emp.setAddress(dto.getAddress() != null && !dto.getAddress().trim().isEmpty() ? dto.getAddress().trim() : null);
+
+        emp.setStatus(EmployeeStatus.ACTIVE);
+        emp.setFaceEnrolled(false);
         emp.setProfileImage(dto.getProfileImage());
 
-        // ========================================================
-        // DEPARTMENT
-        // ========================================================
-
+        // Department
         if (dto.getDepartmentId() != null) {
-
-            Department dept = departmentRepository
-                    .findById(dto.getDepartmentId())
-                    .orElse(null);
-
-            emp.setDepartmentRef(dept);
-
-        } else if (dto.getDepartment() != null
-                && !dto.getDepartment().isBlank()) {
-
-            emp.setDepartment(dto.getDepartment());
+            departmentRepository.findById(dto.getDepartmentId()).ifPresent(dept -> {
+                emp.setDepartmentRef(dept);
+                emp.setDepartment(dept.getDepartmentName());
+            });
+        }
+        if (emp.getDepartment() == null || emp.getDepartment().isBlank()) {
+            if (dto.getDepartment() != null && !dto.getDepartment().trim().isEmpty()) {
+                emp.setDepartment(dto.getDepartment().trim());
+            } else {
+                departmentRepository.findFirstByActiveTrue().ifPresent(dept -> {
+                    emp.setDepartmentRef(dept);
+                    emp.setDepartment(dept.getDepartmentName());
+                });
+            }
         }
 
-        // ========================================================
-        // SHIFT
-        // ========================================================
-
+        // Shift
         if (dto.getShiftId() != null) {
-
-            Shift shift = shiftRepository
-                    .findById(dto.getShiftId())
-                    .orElse(null);
-
-            emp.setAssignedShift(shift);
-
-        } else {
-
-            // Assign first active shift as default
-            shiftRepository
-                    .findFirstByActiveTrue()
-                    .ifPresent(emp::setAssignedShift);
+            shiftRepository.findById(dto.getShiftId()).ifPresent(emp::setAssignedShift);
         }
-
-        // ========================================================
-        // USER ACCOUNT
-        // ========================================================
-
-        String username =
-                dto.getUsername() != null
-                        && !dto.getUsername().isBlank()
-                        ? dto.getUsername()
-                        : dto.getEmpCode().toLowerCase();
-
-        if (!userRepository.existsByUsername(username)) {
-
-            String rawPassword =
-                    dto.getPassword() != null
-                            && !dto.getPassword().isBlank()
-                            ? dto.getPassword()
-                            : "employee123";
-
-            User user = new User(
-                    username,
-                    passwordEncoder.encode(rawPassword),
-                    dto.getEmail(),
-                    Role.ROLE_EMPLOYEE
-            );
-
-            // New user should be active when employee is active
-            user.setActive(emp.getStatus() == EmployeeStatus.ACTIVE);
-
-            User savedUser = userRepository.saveAndFlush(user);
-
-            emp.setUser(savedUser);
-
-        } else {
-
-            userRepository
-                    .findByUsername(username)
-                    .ifPresent(user -> {
-
-                        // Synchronize user status with employee status
-                        user.setActive(
-                                emp.getStatus() == EmployeeStatus.ACTIVE
-                        );
-
-                        userRepository.saveAndFlush(user);
-
-                        emp.setUser(user);
-                    });
+        if (emp.getAssignedShift() == null) {
+            shiftRepository.findFirstByActiveTrue().ifPresent(emp::setAssignedShift);
         }
 
         return employeeRepository.saveAndFlush(emp);
+    }
+
+    private String generateUniqueEmpCode() {
+        long count = employeeRepository.count() + 1;
+        String code = String.format("EMP%03d", count);
+        int offset = 1;
+        while (employeeRepository.existsByEmpCode(code)) {
+            code = String.format("EMP%03d", count + offset);
+            offset++;
+        }
+        return code;
     }
 
     // ============================================================
@@ -355,13 +381,13 @@ public class EmployeeServiceImpl implements EmployeeService {
 
         User user = existing.getUser();
 
-        if (user != null && dto.getStatus() != null) {
-
-            boolean shouldBeActive =
-                    dto.getStatus() == EmployeeStatus.ACTIVE;
-
-            user.setActive(shouldBeActive);
-
+        if (user != null) {
+            if (dto.getEmail() != null && !dto.getEmail().isBlank()) {
+                user.setEmail(dto.getEmail().trim().toLowerCase());
+            }
+            if (dto.getStatus() != null) {
+                user.setActive(dto.getStatus() == EmployeeStatus.ACTIVE);
+            }
             userRepository.saveAndFlush(user);
         }
 

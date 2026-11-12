@@ -11,11 +11,11 @@ public enum ThemePreference {
     public static ThemePreference fromString(String value) {
         if (value == null || value.trim().isEmpty()) {
             return DARK;
-        }
+        }     
         try {
             return ThemePreference.valueOf(value.trim().toUpperCase());
         } catch (IllegalArgumentException e) {
             return DARK;
-        }
+        }      
     }
 }

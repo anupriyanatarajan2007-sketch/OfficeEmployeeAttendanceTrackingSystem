@@ -10,22 +10,36 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
+import com.example.demo.model.Employee;
 import com.example.demo.model.User;
+import com.example.demo.repository.EmployeeRepository;
 import com.example.demo.repository.UserRepository;
 
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
 
     private final UserRepository userRepository;
+    private final EmployeeRepository employeeRepository;
 
-    public CustomUserDetailsService(UserRepository userRepository) {
+    public CustomUserDetailsService(UserRepository userRepository, EmployeeRepository employeeRepository) {
         this.userRepository = userRepository;
+        this.employeeRepository = employeeRepository;
     }
 
     @Override
-    public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found with username: " + username));
+    public UserDetails loadUserByUsername(String identifier) throws UsernameNotFoundException {
+        if (identifier == null || identifier.isBlank()) {
+            throw new UsernameNotFoundException("Identifier cannot be empty");
+        }
+
+        String trimmed = identifier.trim();
+
+        User user = userRepository.findByUsername(trimmed)
+                .or(() -> userRepository.findByEmail(trimmed.toLowerCase()))
+                .or(() -> employeeRepository.findOptionalByEmpCode(trimmed.toUpperCase()).map(Employee::getUser))
+                .or(() -> employeeRepository.findOptionalByEmpCode(trimmed).map(Employee::getUser))
+                .or(() -> employeeRepository.findByEmail(trimmed.toLowerCase()).map(Employee::getUser))
+                .orElseThrow(() -> new UsernameNotFoundException("User not found with identifier: " + identifier));
 
         List<GrantedAuthority> authorities = new ArrayList<>();
         String roleStr = user.getRole() != null ? user.getRole().name() : "ROLE_EMPLOYEE";

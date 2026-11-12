@@ -59,8 +59,8 @@ export const AttendanceCheckOut = () => {
     const fetchToday = async () => {
       try {
         const res = await attendanceApi.getToday();
-        const record = res?.data !== undefined ? res.data : res;
-        if (record && record.id) {
+        const record = res?.data?.data !== undefined ? res.data.data : (res?.data !== undefined ? res.data : res);
+        if (record && (record.id || record.checkInTime)) {
           setTodayRecord(record);
         }
       } catch (err) {

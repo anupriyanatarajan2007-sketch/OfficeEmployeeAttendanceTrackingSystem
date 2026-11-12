@@ -106,9 +106,16 @@ export const FaceCaptureStep = ({
   // Capture Photo
   const capturePhoto = () => {
     if (!videoRef.current) return;
+    const video = videoRef.current;
+
+    // Ensure video stream is actively playing and has dimensions
+    if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+      setError('Camera feed is still initializing. Please wait for the video stream to become visible.');
+      return;
+    }
+
     setCameraState('Capturing');
 
-    const video = videoRef.current;
     const canvas = canvasRef.current || document.createElement('canvas');
     canvas.width = video.videoWidth || 640;
     canvas.height = video.videoHeight || 480;
@@ -117,6 +124,24 @@ export const FaceCaptureStep = ({
     ctx.translate(canvas.width, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    // Validate brightness to prevent blank black captures
+    try {
+      const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      let sum = 0;
+      const step = 40;
+      for (let i = 0; i < frame.data.length; i += step * 4) {
+        sum += frame.data[i] + frame.data[i + 1] + frame.data[i + 2];
+      }
+      const avg = sum / ((frame.data.length / (step * 4)) * 3);
+      if (avg < 12) {
+        setError('Camera capture appears too dark or blank. Please ensure your camera is uncovered and you are in a well-lit area.');
+        setCameraState('Verification Failed');
+        return;
+      }
+    } catch (e) {
+      console.warn('Frame brightness check notice:', e);
+    }
 
     const base64 = canvas.toDataURL('image/jpeg', 0.9);
     setCapturedImage(base64);
@@ -187,7 +212,7 @@ export const FaceCaptureStep = ({
 
     try {
       const res = await attendanceApi.verifyFace(employeeCode, { faceData: faceDataPayload });
-      const payloadData = res?.data || res;
+      const payloadData = res?.data?.data !== undefined ? res.data.data : (res?.data !== undefined ? res.data : res);
       if (payloadData) {
         setVerificationResult(payloadData);
         if (payloadData.verified) {

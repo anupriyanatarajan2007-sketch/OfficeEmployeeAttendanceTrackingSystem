@@ -17,6 +17,7 @@ import {
   XCircle,
   ChevronRight,
   Sparkles,
+  Camera,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import employeeApi from '../../api/employeeApi';
@@ -58,11 +59,17 @@ export const ProfilePage = () => {
         profileApi.getMyRequests(),
       ]);
 
-      if (empRes.status === 'fulfilled' && empRes.value?.data) {
-        setProfile(empRes.value.data);
+      if (empRes.status === 'fulfilled') {
+        const empData = empRes.value?.data?.data || empRes.value?.data || empRes.value;
+        if (empData && (empData.id || empData.empCode || empData.name)) {
+          setProfile(empData);
+        }
       }
-      if (reqRes.status === 'fulfilled' && reqRes.value?.data) {
-        setRequests(reqRes.value.data);
+      if (reqRes.status === 'fulfilled') {
+        const reqData = reqRes.value?.data?.data || reqRes.value?.data || reqRes.value;
+        if (Array.isArray(reqData)) {
+          setRequests(reqData);
+        }
       }
     } catch (err) {
       console.error('Failed to load profile data:', err);

@@ -69,12 +69,8 @@ public class FaceVerificationServiceImpl implements FaceVerificationService {
 
         employee.setFaceData(normalizedDescriptor);
         if (request.getFaceData().startsWith("data:image")) {
-            if (request.getFaceData().length() <= 2048) {
-                employee.setProfileImage(request.getFaceData());
-            } else {
-                String thumb = generateThumbnailBase64(request.getFaceData());
-                employee.setProfileImage(thumb != null ? thumb : request.getFaceData().substring(0, 2040));
-            }
+            String thumb = generateThumbnailBase64(request.getFaceData());
+            employee.setProfileImage(thumb != null ? thumb : request.getFaceData());
         }
         employee.setFaceEnrolled(true);
         employeeRepository.save(employee);
@@ -232,18 +228,29 @@ public class FaceVerificationServiceImpl implements FaceVerificationService {
                 }
             }
 
-            cleanData = cleanData.replaceAll("\\s+", "");
+            cleanData = cleanData.replace(' ', '+').replaceAll("[\\r\\n\\t]", "");
 
             // Attempt image decoding from Base64
             try {
-                byte[] imageBytes = Base64.getMimeDecoder().decode(cleanData);
+                byte[] imageBytes = Base64.getDecoder().decode(cleanData);
                 ByteArrayInputStream bais = new ByteArrayInputStream(imageBytes);
                 BufferedImage img = ImageIO.read(bais);
                 if (img != null) {
                     return extractImageFeatureVector(img);
                 }
+            } catch (FaceVerificationException fe) {
+                throw fe;
             } catch (Exception ex) {
-                logger.warn("Image decoding notice: {}", ex.getMessage());
+                try {
+                    byte[] imageBytes = Base64.getMimeDecoder().decode(cleanData);
+                    ByteArrayInputStream bais = new ByteArrayInputStream(imageBytes);
+                    BufferedImage img = ImageIO.read(bais);
+                    if (img != null) {
+                        return extractImageFeatureVector(img);
+                    }
+                } catch (FaceVerificationException fe) {
+                    throw fe;
+                } catch (Exception ignored) {}
             }
 
             // Fallback digest for non-image strings
@@ -285,6 +292,11 @@ public class FaceVerificationServiceImpl implements FaceVerificationService {
                 if (val < minG) minG = val;
                 if (val > maxG) maxG = val;
             }
+        }
+
+        // Validate frame brightness and variance - catch empty or black frames
+        if (maxG - minG < 12) {
+            throw new FaceVerificationException("Camera frame is too dark or empty. Please ensure adequate lighting and face the camera.");
         }
 
         // Contrast stretching (min-max normalization) to handle lighting differences
@@ -332,8 +344,17 @@ public class FaceVerificationServiceImpl implements FaceVerificationService {
                     }
                 }
                 double cellPixels = (double) (blockW * blockH);
-                vector[idx++] = intensitySum / cellPixels;
-                vector[idx++] = gradientSum / cellPixels;
+
+                // Central face weighting: emphasize eyes, nose, mouth landmarks over peripheral background
+                double weight = 1.0;
+                if (by >= 1 && by <= 6 && bx >= 1 && bx <= 6) {
+                    weight = (by >= 2 && by <= 5 && bx >= 2 && bx <= 5) ? 1.8 : 1.3;
+                } else {
+                    weight = 0.5;
+                }
+
+                vector[idx++] = (intensitySum / cellPixels) * weight;
+                vector[idx++] = (gradientSum / cellPixels) * weight;
             }
         }
 

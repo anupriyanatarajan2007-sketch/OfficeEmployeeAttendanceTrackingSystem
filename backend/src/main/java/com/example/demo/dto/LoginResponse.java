@@ -53,8 +53,14 @@ public class LoginResponse {
     public String getEmployeeCode() { return employeeCode; }
     public void setEmployeeCode(String employeeCode) { this.employeeCode = employeeCode; }
 
+    public String getEmpCode() { return employeeCode; }
+    public void setEmpCode(String empCode) { this.employeeCode = empCode; }
+
     public String getEmployeeName() { return employeeName; }
     public void setEmployeeName(String employeeName) { this.employeeName = employeeName; }
+
+    public String getName() { return employeeName; }
+    public void setName(String name) { this.employeeName = name; }
 
     public String getDepartment() { return department; }
     public void setDepartment(String department) { this.department = department; }

@@ -82,9 +82,8 @@ public class AttendanceController {
             @RequestParam(required = false) String employeeCode,
             Authentication authentication,
             @Valid @RequestBody FaceVerificationRequest request) {
-        String targetCode = (employeeCode != null && !employeeCode.isBlank() && !"EMP001".equals(employeeCode))
-                ? employeeCode
-                : (authentication != null ? authentication.getName() : employeeCode);
+        String principal = authentication != null ? authentication.getName() : null;
+        String targetCode = (principal != null && !principal.isBlank()) ? principal : employeeCode;
         FaceVerificationResponse response = faceVerificationService.verifyFace(targetCode, request);
         return ResponseEntity.ok(ApiResponse.ok(response));
     }

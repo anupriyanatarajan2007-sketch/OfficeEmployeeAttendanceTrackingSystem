@@ -53,19 +53,24 @@ export const Dashboard = () => {
       try {
         if (canManage) {
           const statsRes = await attendanceApi.getSummaryStats();
-          if (statsRes && statsRes.data) {
-            setStats(statsRes.data);
+          const statsData = statsRes?.data?.data || statsRes?.data || statsRes;
+          if (statsData) {
+            setStats(statsData);
           }
           const recentRes = await attendanceApi.getAllAttendance({ page: 0, size: 6 });
-          if (recentRes && recentRes.data?.content) {
-            setRecentAttendance(recentRes.data.content);
+          const recentList = recentRes?.data?.content || recentRes?.content || (Array.isArray(recentRes?.data) ? recentRes.data : []);
+          if (recentList && recentList.length > 0) {
+            setRecentAttendance(recentList);
           }
         }
 
         // Load today's check-in status for user
         const todayRes = await attendanceApi.getToday();
-        if (todayRes && todayRes.data) {
-          setTodayRecord(todayRes.data);
+        const record = todayRes?.data?.data !== undefined ? todayRes.data.data : (todayRes?.data !== undefined ? todayRes.data : todayRes);
+        if (record && (record.id || record.status || record.checkInTime)) {
+          setTodayRecord(record);
+        } else if (record === null) {
+          setTodayRecord(null);
         }
       } catch (err) {
         console.error('Failed to load dashboard data:', err);
